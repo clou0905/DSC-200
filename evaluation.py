@@ -127,23 +127,27 @@ class H1Seminorm:
 
 
 class ml_errors:
-    @staticmethod
-    def rmse(C_predict, C_reference):
-        return (C_predict - C_reference).square().mean().sqrt()
+    """Area-weighted RMSE, MAE, NMB, and R²."""
 
-    @staticmethod
-    def nmb(C_predict, C_reference):
-        return 100 * (C_predict - C_reference).sum() / C_reference.sum()
-
-    @staticmethod
-    def r2(C_predict, C_reference):
-        ss_res = (C_predict - C_reference).square().sum()
-        ss_tot = (C_reference - C_reference.mean()).square().sum()
-        return 1 - ss_res / ss_tot
+    def __init__(self, model: Model):
+        mass = model.mass.detach().to(dtype=torch.float64)
+        self.weight = mass / mass.sum()
 
     def __call__(self, C_predict, C_reference):
+        predict = C_predict.to(dtype=torch.float64)
+        reference = C_reference.to(
+            dtype=torch.float64, device=predict.device
+        )
+        w = self.weight.to(device=predict.device)
+
+        error = predict - reference
+        mse = (w * error.square()).sum()
+        mean = (w * reference).sum()
+        variance = (w * (reference - mean).square()).sum()
+
         return {
-            "rmse": self.rmse(C_predict, C_reference),
-            "nmb": self.nmb(C_predict, C_reference),
-            "r2": self.r2(C_predict, C_reference),
+            "rmse": mse.sqrt(),
+            "mae": (w * error.abs()).sum(),
+            "nmb": 100 * (w * error).sum() / mean,
+            "r2": 1 - mse / variance,
         }

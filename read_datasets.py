@@ -22,6 +22,13 @@ class DataSet:
         if not path.exists():
             raise FileNotFoundError(path)
         return xr.open_dataset(path)
+
+    def read_lsm(self):
+        path = EAC4_DIR / "lsm.nc"
+        if not path.exists():
+            raise FileNotFoundError(path)
+        return xr.open_dataset(path)
+
     
     def get_ERA5_data(self, feature=("u10", "v10", "t2m", "d2m", "blh", "tp", "ssrd")):
         '''
@@ -50,6 +57,13 @@ class DataSet:
         '''
 
         ds = self.read_EAC4()
+        try:
+            return ds[list(feature)].load()
+        finally:
+            ds.close()
+
+    def get_lsm_data(self, feature=("lsm",)):
+        ds = self.read_lsm()
         try:
             return ds[list(feature)].load()
         finally:
