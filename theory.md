@@ -16,15 +16,15 @@ Let $`\Omega \subset \mathbb{R}^2`$ be a spatial domain in two-dimensional Eucli
 
 where:
 
-| Parameter | Description |
-| --- | --- |
-| $C(x,t)$ | PM2.5 mass concentration |
-| $`\mathbf{x}=(x,y)`$ | Spatial coordinates |
-| $t$ | Time |
-| $`\mathbf{u}=(u,v)`$ | Horizontal wind velocity |
-| $K$ | Horizontal diffusion coefficient |
-| $L$ | Source term |
-| $`\lambda`$ | First-order removal coefficient |
+| Parameter            | Description                      |
+| -------------------- | -------------------------------- |
+| $C(x,t)$             | PM2.5 mass concentration         |
+| $`\mathbf{x}=(x,y)`$ | Spatial coordinates              |
+| $t$                  | Time                             |
+| $`\mathbf{u}=(u,v)`$ | Horizontal wind velocity         |
+| $K$                  | Horizontal diffusion coefficient |
+| $L$                  | Source term                      |
+| $`\lambda`$          | First-order removal coefficient  |
 
 ### 2.2 Advection
 
@@ -80,11 +80,11 @@ L=\mathrm{softplus}(L_s f_L-4)/\Delta t,
 
 Thus $`K\ge 0`$, $`L\ge 0`$, and $`0\le\lambda\le 0.5/\Delta t`$. The tendency passed to the time step is $`L-\lambda C`$, in $`\mu`$g m$`^{-3}`$ s$`^{-1}`$.
 
-| Variable | Role in the model |
-| --- | --- |
-| blh, t2m, d2m, ssrd | Inputs of both networks |
-| u10, v10 | Eastward and northward 10 m wind in the advection term |
-| PM2.5 | Concentration $C$ in the sink $`\lambda C`$ |
+| Variable            | Role in the model                                      |
+| ------------------- | ------------------------------------------------------ |
+| blh, t2m, d2m, ssrd | Inputs of both networks                                |
+| u10, v10            | Eastward and northward 10 m wind in the advection term |
+| PM2.5               | Concentration $C$ in the sink $`\lambda C`$            |
 
 ## 3. Spherical Geometry
 
@@ -217,18 +217,18 @@ The spherical metric factors are incorporated into the weak formulation and fini
 
 ### 3.4 Notation Reference
 
-| Symbol | Description |
-| --- | --- |
-| $R$ | Earth's radius |
-| $`\theta, \phi`$ | Longitude and latitude (radians) |
-| $`\mathbf{e}_\theta`$, $`\mathbf{e}_\phi`$ | Eastward and northward unit tangent vectors |
-| $`\mathbf{u}`$ | Horizontal wind velocity |
-| $`u_\theta`$, $`u_\phi`$ | Eastward and northward wind components |
-| $`\mathbf{F}`$ | Tangential vector field |
-| $`F_\theta`$, $`F_\phi`$ | Eastward and northward components of $`\mathbf{F}`$ |
-| $`\nabla_S`$ | Surface gradient operator |
-| $`\nabla_S\cdot`$ | Surface divergence operator |
-| $dA$ | Spherical surface area element |
+| Symbol                                     | Description                                         |
+| ------------------------------------------ | --------------------------------------------------- |
+| $R$                                        | Earth's radius                                      |
+| $`\theta, \phi`$                           | Longitude and latitude (radians)                    |
+| $`\mathbf{e}_\theta`$, $`\mathbf{e}_\phi`$ | Eastward and northward unit tangent vectors         |
+| $`\mathbf{u}`$                             | Horizontal wind velocity                            |
+| $`u_\theta`$, $`u_\phi`$                   | Eastward and northward wind components              |
+| $`\mathbf{F}`$                             | Tangential vector field                             |
+| $`F_\theta`$, $`F_\phi`$                   | Eastward and northward components of $`\mathbf{F}`$ |
+| $`\nabla_S`$                               | Surface gradient operator                           |
+| $`\nabla_S\cdot`$                          | Surface divergence operator                         |
+| $dA$                                       | Spherical surface area element                      |
 
 ## 4. Weak Formulation
 
@@ -307,13 +307,13 @@ In this model, continuous piecewise linear (P1) basis functions are used as test
 
 The following table compares the strong formulation using finite differences with the weak formulation using finite element methods.
 
-| Aspect | Strong Formulation | Weak Formulation |
-| --- | --- | --- |
-| Computational cost | Numerical approximation of second-order derivatives | First-order derivatives and numerical integration, with additional assembly costs |
-| Numerical approximation | Commonly discretized using finite differences | Supports continuous piecewise linear basis functions, but requires mesh construction and integration |
-| Parallel computing | Supports grid-based node-wise parallel computation | Supports independent element-wise computation, followed by global assembly |
-| Solution regularity | Requires higher spatial regularity | Accommodates solutions with limited spatial regularity |
-| Numerical stability | Depends on the discretization and time-stepping scheme | Depends on the discretization and time-stepping scheme; may require additional stabilization |
+| Aspect                  | Strong Formulation                                     | Weak Formulation                                                                                     |
+| ----------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Computational cost      | Numerical approximation of second-order derivatives    | First-order derivatives and numerical integration, with additional assembly costs                    |
+| Numerical approximation | Commonly discretized using finite differences          | Supports continuous piecewise linear basis functions, but requires mesh construction and integration |
+| Parallel computing      | Supports grid-based node-wise parallel computation     | Supports independent element-wise computation, followed by global assembly                           |
+| Solution regularity     | Requires higher spatial regularity                     | Accommodates solutions with limited spatial regularity                                               |
+| Numerical stability     | Depends on the discretization and time-stepping scheme | Depends on the discretization and time-stepping scheme; may require additional stabilization         |
 
 ## 5. Spatial Discretization
 
@@ -409,12 +409,12 @@ Gaussian quadrature approximates an integral over a triangular domain $T$ using 
 
 where:
 
-| Parameter | Description |
-| --- | --- |
-| $`\lvert T\rvert`$ | Area of the triangular element |
-| $Q$ | Number of quadrature points |
-| $`\mathbf{x}_q`$ | The $q$-th quadrature point |
-| $`w_q`$ | Normalized weight of the $q$-th quadrature point |
+| Parameter          | Description                                      |
+| ------------------ | ------------------------------------------------ |
+| $`\lvert T\rvert`$ | Area of the triangular element                   |
+| $Q$                | Number of quadrature points                      |
+| $`\mathbf{x}_q`$   | The $q$-th quadrature point                      |
+| $`w_q`$            | Normalized weight of the $q$-th quadrature point |
 
 The normalized weights satisfy
 
@@ -851,15 +851,15 @@ M\frac{d\mathbf{C}}{dt}
 
 where:
 
-| Notation | Description |
-| --- | --- |
-| $M$ | Global lumped mass matrix |
-| $A$ | Global advection matrix |
-| $D$ | Global diffusion matrix |
-| $`\mathbf{C}`$ | Nodal PM2.5 concentration vector |
-| $`\mathbf{L}`$ | Nodal source term |
-| $`\boldsymbol{\lambda}`$ | Nodal removal coefficient |
-| $`\odot`$ | Element-wise multiplication |
+| Notation                 | Description                      |
+| ------------------------ | -------------------------------- |
+| $M$                      | Global lumped mass matrix        |
+| $A$                      | Global advection matrix          |
+| $D$                      | Global diffusion matrix          |
+| $`\mathbf{C}`$           | Nodal PM2.5 concentration vector |
+| $`\mathbf{L}`$           | Nodal source term                |
+| $`\boldsymbol{\lambda}`$ | Nodal removal coefficient        |
+| $`\odot`$                | Element-wise multiplication      |
 
 Since the lumped mass matrix is diagonal, its inverse can be applied directly through element-wise division:
 

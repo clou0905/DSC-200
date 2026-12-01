@@ -32,9 +32,7 @@ class SUPG(nn.Module):
         K_mean = K.mean(dim=-1)
         speed_sq = u_mean.square() + v_mean.square()
         return (
-            4 / d_t**2
-            + 4 * speed_sq / h_T.square()
-            + 16 * K_mean.square() / h_T.pow(4)
+            4 / d_t**2 + 4 * speed_sq / h_T.square() + 16 * K_mean.square() / h_T.pow(4)
         ).pow(-0.5)
 
     def gradient_matrix(self, u, v, vertex_lat, base_lat):

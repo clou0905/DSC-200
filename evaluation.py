@@ -2,6 +2,7 @@ import torch
 
 from model import R_EARTH, Model
 
+
 def _midpoint_integral(e_A, e_B, e_C, w_AB, w_mid):
     """P1 values at the edge midpoints, weighted by the spherical area."""
     e_AB = (e_A + e_B) / 2
@@ -65,6 +66,7 @@ class L2Norm:
         reference = C_reference.to(dtype=torch.float64, device=predict.device)
         return self.l2_norm(predict - reference)
 
+
 class H1Seminorm:
     def __init__(self, model: Model):
         self.model = model
@@ -96,7 +98,9 @@ class H1Seminorm:
         """∫_T |∇_S e|^2 dA. B is one longitude east of A."""
         e_A = torch.as_tensor(e_A, dtype=torch.float64)
         alpha, beta = self._grad_weights(vertex_lat, base_lat)
-        gap = torch.as_tensor(vertex_lat - base_lat, dtype=torch.float64, device=e_A.device)
+        gap = torch.as_tensor(
+            vertex_lat - base_lat, dtype=torch.float64, device=e_A.device
+        )
         alpha = alpha.to(device=e_A.device)
         beta = beta.to(device=e_A.device)
         return _gradient_integral(e_A, e_B, e_C, gap, self.delta_theta, alpha, beta)
@@ -135,9 +139,7 @@ class ml_errors:
 
     def __call__(self, C_predict, C_reference):
         predict = C_predict.to(dtype=torch.float64)
-        reference = C_reference.to(
-            dtype=torch.float64, device=predict.device
-        )
+        reference = C_reference.to(dtype=torch.float64, device=predict.device)
         w = self.weight.to(device=predict.device)
 
         error = predict - reference

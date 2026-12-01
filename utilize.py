@@ -54,7 +54,6 @@ def source_inputs(pm2p5, blh, t2m, d2m, ssrd):
     )
 
 
-
 def iter_months(start_year, start_month, end_year, end_month):
     if not 1 <= start_month <= 12 or not 1 <= end_month <= 12:
         raise ValueError("month must be from 1 to 12")
@@ -96,16 +95,26 @@ def load_range(start_year, start_month, end_year, end_month):
         t2m.append(t)
         d2m.append(d)
         ssrd.append(s)
-    series = tuple(torch.cat(part, dim=0) for part in (pm2p5, u, v, wind, blh, t2m, d2m, ssrd))
+    series = tuple(
+        torch.cat(part, dim=0) for part in (pm2p5, u, v, wind, blh, t2m, d2m, ssrd)
+    )
     return (*series, land_mask())
 
 
 class train_datasets(nn.Module):
     def __init__(self, start_year, start_month, end_year, end_month):
         super().__init__()
-        self.pm2p5, self.u, self.v, self.wind, self.blh, self.t2m, self.d2m, self.ssrd, self.lsm = load_range(
-            start_year, start_month, end_year, end_month
-        )
+        (
+            self.pm2p5,
+            self.u,
+            self.v,
+            self.wind,
+            self.blh,
+            self.t2m,
+            self.d2m,
+            self.ssrd,
+            self.lsm,
+        ) = load_range(start_year, start_month, end_year, end_month)
 
     def __len__(self):
         return self.pm2p5.shape[0] - 1
@@ -128,7 +137,17 @@ class train_datasets(nn.Module):
         return inputs, self.pm2p5[t + 1]
 
     def forward(self):
-        return self.pm2p5, self.u, self.v, self.wind, self.blh, self.t2m, self.d2m, self.ssrd, self.lsm
+        return (
+            self.pm2p5,
+            self.u,
+            self.v,
+            self.wind,
+            self.blh,
+            self.t2m,
+            self.d2m,
+            self.ssrd,
+            self.lsm,
+        )
 
 
 class test_datasets(train_datasets):

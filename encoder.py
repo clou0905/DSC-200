@@ -22,12 +22,16 @@ class SourceSink(nn.Module):
         if source_scale is None:
             source_scale = torch.zeros(241, 480)
         if not isinstance(source_scale, nn.Parameter):
-            source_scale = nn.Parameter(torch.as_tensor(source_scale, dtype=torch.float32).detach().clone())
+            source_scale = nn.Parameter(
+                torch.as_tensor(source_scale, dtype=torch.float32).detach().clone()
+            )
         self.source_scale = source_scale
         if lambda_scale is None:
             lambda_scale = torch.zeros(241, 480)
         if not isinstance(lambda_scale, nn.Parameter):
-            lambda_scale = nn.Parameter(torch.as_tensor(lambda_scale, dtype=torch.float32).detach().clone())
+            lambda_scale = nn.Parameter(
+                torch.as_tensor(lambda_scale, dtype=torch.float32).detach().clone()
+            )
         self.lambda_scale = lambda_scale
         self.step = 10800.0
         self.raw_bias = 4.0
@@ -53,7 +57,9 @@ class Diffusivity(nn.Module):
         if k_scale is None:
             k_scale = torch.zeros(241, 480)
         if not isinstance(k_scale, nn.Parameter):
-            k_scale = nn.Parameter(torch.as_tensor(k_scale, dtype=torch.float32).detach().clone())
+            k_scale = nn.Parameter(
+                torch.as_tensor(k_scale, dtype=torch.float32).detach().clone()
+            )
         self.k_scale = k_scale
         self.encoder = mlp(6, 1)
 

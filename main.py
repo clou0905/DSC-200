@@ -9,7 +9,6 @@ from evaluation import H1Seminorm, L2Norm, ml_errors
 from model import Model, d_t
 from utilize import test_datasets, train_datasets
 
-
 # One 3-hour frame per step. Change these to match the NetCDF files in datasets/.
 TRAIN = (2022, 1, 2025, 12)
 # Held-out month for evaluate(). None scores the end of the training series instead.
@@ -57,11 +56,22 @@ def advance(net, conc, t):
     """
     u, v, wind, blh, t2m, d2m, ssrd, lsm = (
         net._frame(field, t)
-        for field in (net.u, net.v, net.wind, net.blh, net.t2m, net.d2m, net.ssrd, net.lsm)
+        for field in (
+            net.u,
+            net.v,
+            net.wind,
+            net.blh,
+            net.t2m,
+            net.d2m,
+            net.ssrd,
+            net.lsm,
+        )
     )
     K = net.diffusivity(blh, t2m, d2m, ssrd, wind, lsm)
     S = net.source(conc, blh, t2m, d2m, ssrd, wind, lsm)
-    return (conc + d_t * (S + net.residual_vector(conc, u, v, K, d_t) / net.mass)).clamp_min(0)
+    return (
+        conc + d_t * (S + net.residual_vector(conc, u, v, K, d_t) / net.mass)
+    ).clamp_min(0)
 
 
 def rollout(net, t):
@@ -76,7 +86,7 @@ def rollout(net, t):
         conc = advance(net, conc, t + k)
         preds.append(conc)
     preds = torch.stack(preds)
-    return preds, net.pm2p5[t + 1:t + 1 + ROLLOUT_STEPS].to(preds)
+    return preds, net.pm2p5[t + 1 : t + 1 + ROLLOUT_STEPS].to(preds)
 
 
 def prediction_loss(pred, target, weight, net):
@@ -102,7 +112,11 @@ def scorer(net):
 
     def score(pred, target):
         pred = pred.detach()
-        return {"l2": l2.l2_error(pred, target), "h1": h1.h1_error(pred, target), **ml(pred, target)}
+        return {
+            "l2": l2.l2_error(pred, target),
+            "h1": h1.h1_error(pred, target),
+            **ml(pred, target),
+        }
 
     return score
 
@@ -136,7 +150,10 @@ def evaluate(net, label, tail=False):
         for key, value in score(pred[-1], target[-1]).items():
             total[key] = total[key] + value
     mean = {key: value / steps for key, value in total.items()}
-    print(f"{label}  steps {start}..{start + steps - 1}  {format_scores(mean)}", flush=True)
+    print(
+        f"{label}  steps {start}..{start + steps - 1}  {format_scores(mean)}",
+        flush=True,
+    )
     return mean
 
 
@@ -158,7 +175,9 @@ def learning_rates(net):
     y_L, y_lam = src.encoder(x).unbind(-1)
     y_K = net.diffusivity.encoder(x).squeeze(-1)
     opened = torch.sigmoid(y_L.new_tensor(-src.raw_bias))
-    lam_sens = net.pm2p5[0].to(y_lam) * src.max_removal * opened * (1.0 - opened) * y_lam
+    lam_sens = (
+        net.pm2p5[0].to(y_lam) * src.max_removal * opened * (1.0 - opened) * y_lam
+    )
     return (
         min(0.05 / float(rms(opened * y_L)), 1e-2),
         min(0.05 / float(rms(lam_sens)), 1e-2),
@@ -203,10 +222,15 @@ def main():
 
     source_lr, lambda_lr, k_lr = learning_rates(net)
     encoders = [*net.source.encoder.parameters(), *net.diffusivity.encoder.parameters()]
-    opt = torch.optim.Adam([
-        *({"params": [scale], "lr": lr} for scale, lr in zip(scales(net), (source_lr, lambda_lr, k_lr))),
-        {"params": encoders, "lr": 1e-5},
-    ])
+    opt = torch.optim.Adam(
+        [
+            *(
+                {"params": [scale], "lr": lr}
+                for scale, lr in zip(scales(net), (source_lr, lambda_lr, k_lr))
+            ),
+            {"params": encoders, "lr": 1e-5},
+        ]
+    )
     print(
         f"device {device}  width {net.source.encoder[0].out_features}  "
         f"steps {start_frames(net)}  rollout {ROLLOUT_STEPS}  "
@@ -217,7 +241,8 @@ def main():
     train(net, opt)
     changed = zip(("source", "lambda", "K"), scales(net))
     print(
-        "updated " + "  ".join(f"{name} {int((s != 0).sum())}/{s.numel()}" for name, s in changed),
+        "updated "
+        + "  ".join(f"{name} {int((s != 0).sum())}/{s.numel()}" for name, s in changed),
         flush=True,
     )
 
