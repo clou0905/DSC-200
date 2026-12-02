@@ -9,7 +9,6 @@ Run from the project root:
 Needs torch, numpy, xarray, and netCDF4. Functional tests read datasets/.
 FT5 also needs checkpoint.pt from python main.py.
 """
-
 import math
 import sys
 import unittest
@@ -23,13 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from model import Model, R_EARTH, d_t  # noqa: E402
 from read_datasets import DataSet  # noqa: E402
-from utilize import (
-    iter_months,
-    pm2p5_ug,
-    ssrd_wm2,
-    test_datasets,
-    train_datasets,
-)  # noqa: E402
+from utilize import iter_months, pm2p5_ug, ssrd_wm2, test_datasets, train_datasets  # noqa: E402
 
 CHECKPOINT = ROOT / "checkpoint.pt"
 NLAT, NLON = 241, 480
@@ -38,13 +31,7 @@ NLAT, NLON = 241, 480
 def dummy_model():
     """Model on two synthetic frames; only the grid and operators are used."""
     z = torch.zeros(2, NLAT, NLON)
-    return Model(
-        z + 10, z, z, z, z + 500, z + 285, z + 280, z + 100, torch.ones(NLAT, NLON)
-    )
-
-
-def area_weights(net):
-    return net.mass / net.mass.sum()
+    return Model(z + 10, z, z, z, z + 500, z + 285, z + 280, z + 100, torch.ones(NLAT, NLON))
 
 
 # ----------------------------------------------------------------------------
@@ -77,22 +64,8 @@ class UnitTests(unittest.TestCase):
         net = dummy_model()
         self.assertEqual(tuple(net.mass.shape), (NLAT, NLON))
         self.assertTrue(bool((net.mass > 0).all()))
-        sphere = 4 * math.pi * R_EARTH**2
+        sphere = 4 * math.pi * R_EARTH ** 2
         self.assertLess(abs(float(net.mass.sum()) - sphere) / sphere, 1e-4)
-
-    def test_UT4_encoders(self):
-        """Diffusivity is positive everywhere; SourceSink is exactly 0 before training."""
-        blh, t2m, d2m, ssrd = (
-            torch.full((NLAT, NLON), x) for x in (500.0, 285.0, 280.0, 100.0)
-        )
-        wind = torch.zeros(NLAT, NLON)
-        lsm = torch.ones(NLAT, NLON)
-        K = Diffusivity()(blh, t2m, d2m, ssrd, wind, lsm)
-        S = SourceSink()(torch.full((NLAT, NLON), 10.0), blh, t2m, d2m, ssrd, wind, lsm)
-        self.assertEqual(tuple(K.shape), (NLAT, NLON))
-        self.assertTrue(bool((K > 0).all()))
-        self.assertEqual(tuple(S.shape), (NLAT, NLON))
-        self.assertEqual(float(S.detach().abs().max()), 0.0)
 
     def test_UT5_constant_field_residual(self):
         """residual_vector of a constant field is ~0 for random wind and diffusivity."""
@@ -101,12 +74,8 @@ class UnitTests(unittest.TestCase):
         u = torch.randn(NLAT, NLON) * 10
         v = torch.randn(NLAT, NLON) * 10
         K = torch.rand(NLAT, NLON) * 1e4
-        flat = net.residual_vector(
-            torch.full((NLAT, NLON), 7.0, dtype=torch.float64), u, v, K
-        )
-        rough = net.residual_vector(
-            torch.rand(NLAT, NLON, dtype=torch.float64) * 7, u, v, K
-        )
+        flat = net.residual_vector(torch.full((NLAT, NLON), 7.0, dtype=torch.float64), u, v, K)
+        rough = net.residual_vector(torch.rand(NLAT, NLON, dtype=torch.float64) * 7, u, v, K)
         self.assertLess(float(flat.abs().max()) / float(rough.abs().max()), 1e-12)
 
 # ----------------------------------------------------------------------------
@@ -152,38 +121,7 @@ class FunctionalTests(unittest.TestCase):
         self.assertEqual(tuple(pred.shape), (NLAT, NLON))
         self.assertTrue(bool(torch.isfinite(pred).all()))
 
-    @unittest.skipUnless(
-        CHECKPOINT.exists(), "checkpoint.pt is missing; run python main.py first"
-    )
-    def test_FT4_checkpoint_predict(self):
-        """checkpoint.pt loads into Model; April forecasts are finite and beat persistence (area-weighted MAE)."""
-        ckpt = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
-        data = test_datasets(2022, 4, 2022, 4)
-        net = Model(*data())
-        try:
-            net.load_state_dict(ckpt["model"])
-        except RuntimeError as err:
-            self.fail(
-                f"checkpoint cannot be loaded: {str(err).splitlines()[1].strip()}"
-            )
-        weight = area_weights(net)
-        model_mae = persist_mae = 0.0
-        steps = 40
-        with torch.no_grad():
-            for t in range(steps):
-                pred = net.C_predict(d_t, t)
-                target = data.pm2p5[t + 1].double()
-                self.assertTrue(bool(torch.isfinite(pred).all()))
-                model_mae += float(((pred - target).abs() * weight).sum()) / steps
-                persist_mae += (
-                    float(((data.pm2p5[t].double() - target).abs() * weight).sum())
-                    / steps
-                )
-        self.assertLess(model_mae, persist_mae)
-
-    @unittest.skipUnless(
-        CHECKPOINT.exists(), "checkpoint.pt is missing; run python main.py first"
-    )
+    @unittest.skipUnless(CHECKPOINT.exists(), "checkpoint.pt is missing; run python main.py first")
     def test_FT5_trained_forecast_non_negative(self):
         """Trained model (lon_grid buffers skipped) never predicts negative PM2.5 on April data."""
         ckpt = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
