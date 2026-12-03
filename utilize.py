@@ -87,6 +87,14 @@ def load_range(start_year, start_month, end_year, end_month):
             eac = eac.isel(latitude=slice(None, None, -1))
         if era.sizes["time"] != eac.sizes["time"]:
             raise ValueError(f"{year}-{month:02d} ERA5 and EAC4 time lengths differ")
+        if not np.array_equal(era["time"].values, eac["time"].values):
+            raise ValueError(f"{year}-{month:02d} timestamps differ")
+        for name in ("latitude", "longitude"):
+            if era[name].shape != eac[name].shape or not np.allclose(era[name], eac[name]):
+                raise ValueError(f"{year}-{month:02d} {name} differs")
+        for ds_, var in [(eac, "pm2p5")] + [(era, v) for v in ("u10", "v10", "t2m", "d2m", "blh", "ssrd")]:
+            if not np.isfinite(ds_[var].values).all():
+                raise ValueError(f"{year}-{month:02d} {var} has NaN or Inf")
         c, h, t, d, s = source_inputs(
             eac["pm2p5"], era["blh"], era["t2m"], era["d2m"], era["ssrd"]
         )
