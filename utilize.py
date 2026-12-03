@@ -10,7 +10,8 @@ DT = 10800.0
 
 def as_tensor(value):
     if torch.is_tensor(value):
-        return value.detach().to(dtype=torch.float32).contiguous()
+        value = value.detach().to(dtype=torch.float32)
+        return torch.nan_to_num(value, nan=0.0, posinf=0.0, neginf=0.0).contiguous()
     if hasattr(value, "values") and not callable(getattr(value, "values")):
         value = value.values
     array = np.nan_to_num(np.asarray(value), nan=0.0, posinf=0.0, neginf=0.0)
@@ -39,7 +40,10 @@ def land_mask():
         lsm = opened
         if float(opened.latitude[0]) < float(opened.latitude[-1]):
             lsm = opened.isel(latitude=slice(None, None, -1))
-        return as_tensor(lsm["lsm"])
+        mask = as_tensor(lsm["lsm"].squeeze())
+        if tuple(mask.shape) != (241, 480):
+            raise ValueError(f"land-sea mask shape {tuple(mask.shape)}, expected (241, 480)")
+        return mask
     finally:
         opened.close()
 
@@ -52,6 +56,7 @@ def source_inputs(pm2p5, blh, t2m, d2m, ssrd):
         as_tensor(d2m),
         ssrd_wm2(ssrd),
     )
+
 
 
 def iter_months(start_year, start_month, end_year, end_month):
@@ -95,26 +100,16 @@ def load_range(start_year, start_month, end_year, end_month):
         t2m.append(t)
         d2m.append(d)
         ssrd.append(s)
-    series = tuple(
-        torch.cat(part, dim=0) for part in (pm2p5, u, v, wind, blh, t2m, d2m, ssrd)
-    )
+    series = tuple(torch.cat(part, dim=0) for part in (pm2p5, u, v, wind, blh, t2m, d2m, ssrd))
     return (*series, land_mask())
 
 
 class train_datasets(nn.Module):
     def __init__(self, start_year, start_month, end_year, end_month):
         super().__init__()
-        (
-            self.pm2p5,
-            self.u,
-            self.v,
-            self.wind,
-            self.blh,
-            self.t2m,
-            self.d2m,
-            self.ssrd,
-            self.lsm,
-        ) = load_range(start_year, start_month, end_year, end_month)
+        self.pm2p5, self.u, self.v, self.wind, self.blh, self.t2m, self.d2m, self.ssrd, self.lsm = load_range(
+            start_year, start_month, end_year, end_month
+        )
 
     def __len__(self):
         return self.pm2p5.shape[0] - 1
@@ -137,17 +132,7 @@ class train_datasets(nn.Module):
         return inputs, self.pm2p5[t + 1]
 
     def forward(self):
-        return (
-            self.pm2p5,
-            self.u,
-            self.v,
-            self.wind,
-            self.blh,
-            self.t2m,
-            self.d2m,
-            self.ssrd,
-            self.lsm,
-        )
+        return self.pm2p5, self.u, self.v, self.wind, self.blh, self.t2m, self.d2m, self.ssrd, self.lsm
 
 
 class test_datasets(train_datasets):

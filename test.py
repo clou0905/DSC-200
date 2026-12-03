@@ -1,13 +1,13 @@
 """Unit (UT-*) and functional (FT-*) tests for the PM2.5 model.
 
 Code under test, all in the project root: read_datasets.py, utilize.py,
-model.py, and the checkpoint.pt written by main.py.
+encoder.py, model.py, and the checkpoint.pt written by main.py.
 
 Run from the project root:
     python test.py -v
 
 Needs torch, numpy, xarray, and netCDF4. Functional tests read datasets/.
-FT5 also needs checkpoint.pt from python main.py.
+FT4 and FT5 also need checkpoint.pt from python main.py.
 """
 import math
 import sys
@@ -20,6 +20,7 @@ import torch
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from encoder import Diffusivity, SourceSink  # noqa: E402
 from model import Model, R_EARTH, d_t  # noqa: E402
 from read_datasets import DataSet  # noqa: E402
 from utilize import iter_months, pm2p5_ug, ssrd_wm2, test_datasets, train_datasets  # noqa: E402
@@ -28,10 +29,21 @@ CHECKPOINT = ROOT / "checkpoint.pt"
 NLAT, NLON = 241, 480
 
 
+# January 2025 is outside TRAIN = (2022, 1, 2024, 12) in main.py.
+HELD_OUT = (2025, 1, 2025, 1)
+# One 3-hour step should not run away inside ±60°. The global cap only
+# catches a divergent field; polar cells are allowed to be larger.
+MIDLAT_MAX = 5000.0
+GLOBAL_MAX = 1.0e5
+
+
 def dummy_model():
     """Model on two synthetic frames; only the grid and operators are used."""
     z = torch.zeros(2, NLAT, NLON)
-    return Model(z + 10, z, z, z, z + 500, z + 285, z + 280, z + 100, torch.ones(NLAT, NLON))
+    return Model(
+        z + 10, z, z, z, z + 500, z + 285, z + 280, z + 100, torch.ones(NLAT, NLON),
+        SUPG=True,
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -66,6 +78,21 @@ class UnitTests(unittest.TestCase):
         self.assertTrue(bool((net.mass > 0).all()))
         sphere = 4 * math.pi * R_EARTH ** 2
         self.assertLess(abs(float(net.mass.sum()) - sphere) / sphere, 1e-4)
+        net.load_state_dict(net.state_dict())
+
+    def test_UT4_encoders(self):
+        """Diffusivity is positive; an untrained SourceSink is the softplus shift, about -6.65e-6."""
+        blh, t2m, d2m, ssrd = (torch.full((NLAT, NLON), x) for x in (500.0, 285.0, 280.0, 100.0))
+        wind = torch.zeros(NLAT, NLON)
+        lsm = torch.ones(NLAT, NLON)
+        K = Diffusivity()(blh, t2m, d2m, ssrd, wind, lsm)
+        S = SourceSink()(torch.full((NLAT, NLON), 10.0), blh, t2m, d2m, ssrd, wind, lsm)
+        self.assertEqual(tuple(K.shape), (NLAT, NLON))
+        self.assertTrue(bool((K > 0).all()))
+        self.assertEqual(tuple(S.shape), (NLAT, NLON))
+        x = torch.tensor(-4.0)
+        expected = (torch.nn.functional.softplus(x) - torch.sigmoid(x) * 0.5 * 10.0) / 10800.0
+        self.assertTrue(torch.allclose(S.detach(), expected.expand_as(S), atol=1e-10))
 
     def test_UT5_constant_field_residual(self):
         """residual_vector of a constant field is ~0 for random wind and diffusivity."""
@@ -77,6 +104,12 @@ class UnitTests(unittest.TestCase):
         flat = net.residual_vector(torch.full((NLAT, NLON), 7.0, dtype=torch.float64), u, v, K)
         rough = net.residual_vector(torch.rand(NLAT, NLON, dtype=torch.float64) * 7, u, v, K)
         self.assertLess(float(flat.abs().max()) / float(rough.abs().max()), 1e-12)
+
+    def test_UT6_nan_tensor_input(self):
+        """pm2p5_ug should also clean NaN when the input is already a torch tensor."""
+        pm = pm2p5_ug(torch.tensor([1e-9, float("nan")]))
+        self.assertTrue(bool(torch.isfinite(pm).all()), f"NaN kept: {pm.tolist()}")
+
 
 # ----------------------------------------------------------------------------
 # Functional tests: whole features on the real ERA5/EAC4 files and checkpoint.
@@ -113,25 +146,45 @@ class FunctionalTests(unittest.TestCase):
             data[len(data)]
 
     def test_FT3_one_step_forecast(self):
-        """Untrained Model.C_predict on real January data: one 3-hour step is finite."""
+        """Untrained Model.C_predict on real January data: one 3-hour step is finite.
+
+        C_predict clamps at zero, so this checks that one SUPG step stays finite.
+        """
         data = train_datasets(2022, 1, 2022, 1)
-        net = Model(*data())
+        net = Model(*data(), SUPG=True)
         with torch.no_grad():
             pred = net.C_predict(d_t, 0)
         self.assertEqual(tuple(pred.shape), (NLAT, NLON))
         self.assertTrue(bool(torch.isfinite(pred).all()))
 
     @unittest.skipUnless(CHECKPOINT.exists(), "checkpoint.pt is missing; run python main.py first")
-    def test_FT5_trained_forecast_non_negative(self):
-        """Trained model (lon_grid buffers skipped) never predicts negative PM2.5 on April data."""
+    def test_FT4_checkpoint_predict(self):
+        """checkpoint.pt loads strictly; January 2025 forecasts are finite and within the caps."""
         ckpt = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
-        state = {k: v for k, v in ckpt["model"].items() if not k.endswith("lon_grid")}
-        data = test_datasets(2022, 4, 2022, 4)
-        net = Model(*data())
-        net.load_state_dict(state, strict=False)
+        data = test_datasets(*HELD_OUT)
+        net = Model(*data(), SUPG=True)
+        net.load_state_dict(ckpt["model"])
+        self._assert_sane_forecast(net, steps=1)
+
+    @unittest.skipUnless(CHECKPOINT.exists(), "checkpoint.pt is missing; run python main.py first")
+    def test_FT5_trained_forecast_non_negative(self):
+        """Trained January 2025 forecasts are non-negative, finite, and not divergent."""
+        ckpt = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
+        data = test_datasets(*HELD_OUT)
+        net = Model(*data(), SUPG=True)
+        net.load_state_dict(ckpt["model"])
+        self._assert_sane_forecast(net, steps=40)
+
+    def _assert_sane_forecast(self, net, steps):
+        lat = 90.0 - 0.75 * torch.arange(NLAT)
+        mid = lat.abs() <= 60
         with torch.no_grad():
-            lowest = min(float(net.C_predict(d_t, t).min()) for t in range(40))
-        self.assertGreaterEqual(lowest, 0.0, f"lowest prediction {lowest:.1f} ug/m3")
+            for t in range(steps):
+                pred = net.C_predict(d_t, t)
+                self.assertTrue(bool(torch.isfinite(pred).all()))
+                self.assertGreaterEqual(float(pred.min()), 0.0)
+                self.assertLess(float(pred.max()), GLOBAL_MAX)
+                self.assertLess(float(pred[mid].max()), MIDLAT_MAX)
 
 
 if __name__ == "__main__":

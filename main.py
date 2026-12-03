@@ -4,19 +4,22 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from encoder import features
+from encoder import apply_norm, features, set_feature_stats, training_feature_stats
 from evaluation import H1Seminorm, L2Norm, ml_errors
 from model import Model, d_t
 from utilize import test_datasets, train_datasets
 
+
 # One 3-hour frame per step. Change these to match the NetCDF files in datasets/.
-TRAIN = (2022, 1, 2025, 12)
-# Held-out month for evaluate(). None scores the end of the training series instead.
-EVAL = None
+TRAIN = (2022, 1, 2024, 12)
+# Held-out month. evaluate() scores its first EVAL_STEPS start frames.
+EVAL = (2025, 1, 2025, 1)
 EVAL_STEPS = 120
 ROLLOUT_STEPS = 1
 LOG_WINDOW = 50
+SAVE_EVERY = 500
 SCORE_KEYS = ("l2", "h1", "rmse", "mae", "nmb", "r2")
+CHECKPOINT = Path(__file__).with_name("checkpoint.pt")
 
 
 def load_model(months, device, split="train"):
@@ -35,7 +38,11 @@ def load_model(months, device, split="train"):
         f"pm2.5 [{float(conc.min()):.2f}, {float(conc.max()):.2f}] ug/m3",
         flush=True,
     )
-    return Model(*data(), SUPG=True).to(device)
+    net = Model(*data(), SUPG=True).to(device)
+    if split == "train":
+        # Eval loads these buffers from the checkpoint, so it uses the same numbers.
+        set_feature_stats(net, *training_feature_stats(net))
+    return net
 
 
 def scales(net):
@@ -56,22 +63,11 @@ def advance(net, conc, t):
     """
     u, v, wind, blh, t2m, d2m, ssrd, lsm = (
         net._frame(field, t)
-        for field in (
-            net.u,
-            net.v,
-            net.wind,
-            net.blh,
-            net.t2m,
-            net.d2m,
-            net.ssrd,
-            net.lsm,
-        )
+        for field in (net.u, net.v, net.wind, net.blh, net.t2m, net.d2m, net.ssrd, net.lsm)
     )
     K = net.diffusivity(blh, t2m, d2m, ssrd, wind, lsm)
     S = net.source(conc, blh, t2m, d2m, ssrd, wind, lsm)
-    return (
-        conc + d_t * (S + net.residual_vector(conc, u, v, K, d_t) / net.mass)
-    ).clamp_min(0)
+    return (conc + d_t * (S + net.residual_vector(conc, u, v, K, d_t) / net.mass)).clamp_min(0)
 
 
 def rollout(net, t):
@@ -86,7 +82,7 @@ def rollout(net, t):
         conc = advance(net, conc, t + k)
         preds.append(conc)
     preds = torch.stack(preds)
-    return preds, net.pm2p5[t + 1 : t + 1 + ROLLOUT_STEPS].to(preds)
+    return preds, net.pm2p5[t + 1:t + 1 + ROLLOUT_STEPS].to(preds)
 
 
 def prediction_loss(pred, target, weight, net):
@@ -112,11 +108,7 @@ def scorer(net):
 
     def score(pred, target):
         pred = pred.detach()
-        return {
-            "l2": l2.l2_error(pred, target),
-            "h1": h1.h1_error(pred, target),
-            **ml(pred, target),
-        }
+        return {"l2": l2.l2_error(pred, target), "h1": h1.h1_error(pred, target), **ml(pred, target)}
 
     return score
 
@@ -145,15 +137,20 @@ def evaluate(net, label, tail=False):
     start = nstart - steps if tail else 0
     score = scorer(net)
     total = dict.fromkeys(SCORE_KEYS, 0.0)
+    persist_total = dict.fromkeys(SCORE_KEYS, 0.0)
     for t in range(start, start + steps):
         pred, target = rollout(net, t)
         for key, value in score(pred[-1], target[-1]).items():
             total[key] = total[key] + value
+        # Same lead time: hold the concentration at the start frame.
+        persist = net._frame(net.pm2p5, t)
+        for key, value in score(persist, target[-1]).items():
+            persist_total[key] = persist_total[key] + value
     mean = {key: value / steps for key, value in total.items()}
-    print(
-        f"{label}  steps {start}..{start + steps - 1}  {format_scores(mean)}",
-        flush=True,
-    )
+    persist_mean = {key: value / steps for key, value in persist_total.items()}
+    span = f"steps {start}..{start + steps - 1}"
+    print(f"{label}  {span}  {format_scores(mean)}", flush=True)
+    print(f"{label} persistence  {span}  {format_scores(persist_mean)}", flush=True)
     return mean
 
 
@@ -171,18 +168,36 @@ def learning_rates(net):
     src = net.source
     x = features(
         net.blh[0], net.t2m[0], net.d2m[0], net.ssrd[0], net.wind[0], net.lsm
-    ).to(src.encoder[0].weight)
+    )
+    x = apply_norm(src, x.to(src.encoder[0].weight))
     y_L, y_lam = src.encoder(x).unbind(-1)
     y_K = net.diffusivity.encoder(x).squeeze(-1)
     opened = torch.sigmoid(y_L.new_tensor(-src.raw_bias))
-    lam_sens = (
-        net.pm2p5[0].to(y_lam) * src.max_removal * opened * (1.0 - opened) * y_lam
-    )
+    lam_sens = net.pm2p5[0].to(y_lam) * src.max_removal * opened * (1.0 - opened) * y_lam
     return (
         min(0.05 / float(rms(opened * y_L)), 1e-2),
         min(0.05 / float(rms(lam_sens)), 1e-2),
         min(0.01 / float(rms(y_K)), 1e-3),
     )
+
+
+def save_checkpoint(net, opt, step):
+    """Overwrite checkpoint.pt with the model, Adam state, and training months.
+
+    The write goes to a temporary file first, so an interrupted save does not
+    leave a half-written checkpoint.
+    """
+    payload = {
+        "model": net.state_dict(),
+        "optimizer": opt.state_dict(),
+        "step": step,
+        "months": TRAIN,
+        "eval": EVAL,
+    }
+    temporary = CHECKPOINT.with_name(CHECKPOINT.name + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(CHECKPOINT)
+    print(f"saved {CHECKPOINT}  step {step}", flush=True)
 
 
 def train(net, opt):
@@ -213,6 +228,8 @@ def train(net, opt):
                 f"{format_scores(mean)}",
                 flush=True,
             )
+        if (t + 1) % SAVE_EVERY == 0 or t + 1 == nstart:
+            save_checkpoint(net, opt, t + 1)
 
 
 def main():
@@ -222,15 +239,10 @@ def main():
 
     source_lr, lambda_lr, k_lr = learning_rates(net)
     encoders = [*net.source.encoder.parameters(), *net.diffusivity.encoder.parameters()]
-    opt = torch.optim.Adam(
-        [
-            *(
-                {"params": [scale], "lr": lr}
-                for scale, lr in zip(scales(net), (source_lr, lambda_lr, k_lr))
-            ),
-            {"params": encoders, "lr": 1e-5},
-        ]
-    )
+    opt = torch.optim.Adam([
+        *({"params": [scale], "lr": lr} for scale, lr in zip(scales(net), (source_lr, lambda_lr, k_lr))),
+        {"params": encoders, "lr": 1e-5},
+    ])
     print(
         f"device {device}  width {net.source.encoder[0].out_features}  "
         f"steps {start_frames(net)}  rollout {ROLLOUT_STEPS}  "
@@ -241,8 +253,7 @@ def main():
     train(net, opt)
     changed = zip(("source", "lambda", "K"), scales(net))
     print(
-        "updated "
-        + "  ".join(f"{name} {int((s != 0).sum())}/{s.numel()}" for name, s in changed),
+        "updated " + "  ".join(f"{name} {int((s != 0).sum())}/{s.numel()}" for name, s in changed),
         flush=True,
     )
 
@@ -252,10 +263,6 @@ def main():
         held_out = load_model(EVAL, device, split="eval")
         held_out.load_state_dict(net.state_dict())
         evaluate(held_out, "eval held-out")
-
-    ckpt = Path(__file__).with_name("checkpoint.pt")
-    torch.save({"model": net.state_dict(), "months": TRAIN}, ckpt)
-    print(f"saved {ckpt}", flush=True)
     return net
 
 
