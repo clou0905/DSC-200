@@ -12,9 +12,9 @@ from utilize import test_datasets, train_datasets
 
 # One 3-hour frame per step. Change these to match the NetCDF files in datasets/.
 TRAIN = (2022, 1, 2024, 12)
-# Held-out month. evaluate() scores its first EVAL_STEPS start frames.
-EVAL = (2025, 1, 2025, 1)
-EVAL_STEPS = 120
+# Held-out year. evaluate() scores its first EVAL_STEPS start frames.
+EVAL = (2025, 1, 2025, 12)
+EVAL_STEPS = 2919
 ROLLOUT_STEPS = 1
 LOG_WINDOW = 50
 SAVE_EVERY = 500
