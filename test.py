@@ -110,6 +110,38 @@ class UnitTests(unittest.TestCase):
         pm = pm2p5_ug(torch.tensor([1e-9, float("nan")]))
         self.assertTrue(bool(torch.isfinite(pm).all()), f"NaN kept: {pm.tolist()}")
 
+    def test_UT7_stress_cases(self):
+        """zero field, 40 m/s wind and a concentration spike stay finite and >= 0."""
+        z = torch.zeros(2, NLAT, NLON)
+        spike = z + 10
+        spike[:, 120, 200] = 5000.0
+        cases = {
+            "zero_field": (z, z),
+            "extreme_wind_40ms": (z + 10, z + 40),
+            "high_conc_spike": (spike, z + 5),
+        }
+        for name, (conc, u) in cases.items():
+            with self.subTest(name):
+                net = Model(conc, u, z, u.abs(), z + 500, z + 285, z + 280, z + 100,
+                            torch.ones(NLAT, NLON), SUPG=True)
+                with torch.no_grad():
+                    pred = net.C_predict(d_t, 0)
+                self.assertTrue(bool(torch.isfinite(pred).all()))
+                self.assertGreaterEqual(float(pred.min()), 0.0)
+
+    def test_UT8_reload_reproduces(self):
+        """A model rebuilt under another seed and reloaded gives the same forecast."""
+        torch.manual_seed(0)
+        a = dummy_model()
+        with torch.no_grad():
+            for p in (a.source.source_scale, a.source.lambda_scale, a.diffusivity.k_scale):
+                p.fill_(0.1)
+        torch.manual_seed(1)
+        b = dummy_model()
+        b.load_state_dict(a.state_dict())
+        with torch.no_grad():
+            self.assertTrue(torch.allclose(a.C_predict(d_t, 0), b.C_predict(d_t, 0)))
+
 
 # ----------------------------------------------------------------------------
 # Functional tests: whole features on the real ERA5/EAC4 files and checkpoint.
