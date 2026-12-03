@@ -58,9 +58,9 @@ Run all commands from the project root. Dataset paths are resolved relative to t
 python main.py
 ```
 
-Training uses CUDA when available and falls back to CPU. The script prints the active device, step count, chosen learning rates, and a running loss and mass-weighted MAE every 50 steps. Upon completion, it writes `checkpoint.pt` next to `main.py` containing the model `state_dict` and the month range `(2022, 1, 2022, 4)`.
+Training uses CUDA when available and falls back to CPU. The script prints the active device, step count, chosen learning rates, and a running loss and mass-weighted MAE every 50 steps. Upon completion, it writes `checkpoint.pt` next to `main.py` containing the model `state_dict` and the month range `(2022, 1, 2024, 12)`.
 
-To train on a different date range, update the `train_datasets(2022, 1, 2022, 4)` call in `main.py`.
+To train on a different date range, update the `train_datasets(2022, 1, 2024, 12)` call in `main.py`.
 
 ### Dataset Inspection
 
