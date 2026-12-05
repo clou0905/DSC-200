@@ -16,15 +16,15 @@ Let $`\Omega \subset \mathbb{R}^2`$ be a spatial domain in two-dimensional Eucli
 
 where:
 
-| Parameter            | Description                      |
-| -------------------- | -------------------------------- |
-| $C(x,t)$             | PM2.5 mass concentration         |
-| $`\mathbf{x}=(x,y)`$ | Spatial coordinates              |
-| $t$                  | Time                             |
-| $`\mathbf{u}=(u,v)`$ | Horizontal wind velocity         |
-| $K$                  | Horizontal diffusion coefficient |
-| $L$                  | Source term                      |
-| $`\lambda`$          | First-order removal coefficient  |
+| Parameter | Description |
+| --- | --- |
+| $C(x,t)$ | PM2.5 mass concentration |
+| $`\mathbf{x}=(x,y)`$ | Spatial coordinates |
+| $t$ | Time |
+| $`\mathbf{u}=(u,v)`$ | Horizontal wind velocity |
+| $K$ | Horizontal diffusion coefficient |
+| $L$ | Source term |
+| $`\lambda`$ | First-order removal coefficient |
 
 ### 2.2 Advection
 
@@ -60,11 +60,11 @@ The source term $L$ represents the production of PM2.5, while $`\lambda`$ determ
 
 The diffusivity $K$ and the coefficients $L$ and $`\lambda`$ are predicted at each grid cell. They do not replace the governing equation. Advection still uses the resolved wind.
 
-Both networks read the same four fields: boundary-layer height (blh), 2 m temperature (t2m), 2 m dewpoint (d2m), and surface solar radiation (ssrd). The 10 m wind components u10 and v10 are the eastward and northward velocities in the advection term, and they are not network inputs. Total precipitation is not used. PM2.5 enters only through the linear sink $`\lambda C`$.
+Both networks read the same six fields: boundary-layer height (blh), 2 m temperature (t2m), 2 m dewpoint (d2m), surface solar radiation (ssrd), 10 m wind speed, and the land–sea mask (lsm). Each field is standardized with the mean and standard deviation of the training period. Those two vectors are stored in the checkpoint and reused for evaluation, including a held-out month. The eastward and northward components u10 and v10 are the advective wind; the networks see only the wind speed. Total precipitation is not used. PM2.5 enters only through the linear sink $`\lambda C`$.
 
 EAC4 stores PM2.5 in kg m$`^{-3}`$; the model converts it to $`\mu`$g m$`^{-3}`$. ERA5 stores ssrd in J m$`^{-2}`$ over the 3-hour window; the model divides it by $`\Delta t`$ to obtain W m$`^{-2}`$.
 
-Each network is a multilayer perceptron with three hidden layers of width 16 and SiLU activations. The diffusivity network has one output $`f_K`$. The source network has two outputs $`f_L`$ and $`f_\lambda`$. Learned per-cell scales $`k_s`$, $`L_s`$, and $`\lambda_s`$ multiply these outputs. With $`\Delta t=10800`$ s,
+Each network is a multilayer perceptron with three hidden layers of width 256 and SiLU activations. The diffusivity network has one output $`f_K`$. The source network has two outputs $`f_L`$ and $`f_\lambda`$. Learned per-cell scales $`k_s`$, $`L_s`$, and $`\lambda_s`$ multiply these outputs. With $`\Delta t=10800`$ s,
 
 ```math
 K=\mathrm{softplus}(k_s f_K),
@@ -80,11 +80,11 @@ L=\mathrm{softplus}(L_s f_L-4)/\Delta t,
 
 Thus $`K\ge 0`$, $`L\ge 0`$, and $`0\le\lambda\le 0.5/\Delta t`$. The tendency passed to the time step is $`L-\lambda C`$, in $`\mu`$g m$`^{-3}`$ s$`^{-1}`$.
 
-| Variable            | Role in the model                                      |
-| ------------------- | ------------------------------------------------------ |
-| blh, t2m, d2m, ssrd | Inputs of both networks                                |
-| u10, v10            | Eastward and northward 10 m wind in the advection term |
-| PM2.5               | Concentration $C$ in the sink $`\lambda C`$            |
+| Variable | Role in the model |
+| --- | --- |
+| blh, t2m, d2m, ssrd, wind speed, lsm | Inputs of both networks, after training-set standardization |
+| u10, v10 | Eastward and northward 10 m wind in the advection term |
+| PM2.5 | Concentration $C$ in the sink $`\lambda C`$ |
 
 ## 3. Spherical Geometry
 
@@ -217,18 +217,18 @@ The spherical metric factors are incorporated into the weak formulation and fini
 
 ### 3.4 Notation Reference
 
-| Symbol                                     | Description                                         |
-| ------------------------------------------ | --------------------------------------------------- |
-| $R$                                        | Earth's radius                                      |
-| $`\theta, \phi`$                           | Longitude and latitude (radians)                    |
-| $`\mathbf{e}_\theta`$, $`\mathbf{e}_\phi`$ | Eastward and northward unit tangent vectors         |
-| $`\mathbf{u}`$                             | Horizontal wind velocity                            |
-| $`u_\theta`$, $`u_\phi`$                   | Eastward and northward wind components              |
-| $`\mathbf{F}`$                             | Tangential vector field                             |
-| $`F_\theta`$, $`F_\phi`$                   | Eastward and northward components of $`\mathbf{F}`$ |
-| $`\nabla_S`$                               | Surface gradient operator                           |
-| $`\nabla_S\cdot`$                          | Surface divergence operator                         |
-| $dA$                                       | Spherical surface area element                      |
+| Symbol | Description |
+| --- | --- |
+| $R$ | Earth's radius |
+| $`\theta, \phi`$ | Longitude and latitude (radians) |
+| $`\mathbf{e}_\theta`$, $`\mathbf{e}_\phi`$ | Eastward and northward unit tangent vectors |
+| $`\mathbf{u}`$ | Horizontal wind velocity |
+| $`u_\theta`$, $`u_\phi`$ | Eastward and northward wind components |
+| $`\mathbf{F}`$ | Tangential vector field |
+| $`F_\theta`$, $`F_\phi`$ | Eastward and northward components of $`\mathbf{F}`$ |
+| $`\nabla_S`$ | Surface gradient operator |
+| $`\nabla_S\cdot`$ | Surface divergence operator |
+| $dA$ | Spherical surface area element |
 
 ## 4. Weak Formulation
 
@@ -307,13 +307,13 @@ In this model, continuous piecewise linear (P1) basis functions are used as test
 
 The following table compares the strong formulation using finite differences with the weak formulation using finite element methods.
 
-| Aspect                  | Strong Formulation                                     | Weak Formulation                                                                                     |
-| ----------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Computational cost      | Numerical approximation of second-order derivatives    | First-order derivatives and numerical integration, with additional assembly costs                    |
-| Numerical approximation | Commonly discretized using finite differences          | Supports continuous piecewise linear basis functions, but requires mesh construction and integration |
-| Parallel computing      | Supports grid-based node-wise parallel computation     | Supports independent element-wise computation, followed by global assembly                           |
-| Solution regularity     | Requires higher spatial regularity                     | Accommodates solutions with limited spatial regularity                                               |
-| Numerical stability     | Depends on the discretization and time-stepping scheme | Depends on the discretization and time-stepping scheme; may require additional stabilization         |
+| Aspect | Strong Formulation | Weak Formulation |
+| --- | --- | --- |
+| Computational cost | Numerical approximation of second-order derivatives | First-order derivatives and numerical integration, with additional assembly costs |
+| Numerical approximation | Commonly discretized using finite differences | Supports continuous piecewise linear basis functions, but requires mesh construction and integration |
+| Parallel computing | Supports grid-based node-wise parallel computation | Supports independent element-wise computation, followed by global assembly |
+| Solution regularity | Requires higher spatial regularity | Accommodates solutions with limited spatial regularity |
+| Numerical stability | Depends on the discretization and time-stepping scheme | Depends on the discretization and time-stepping scheme; may require additional stabilization |
 
 ## 5. Spatial Discretization
 
@@ -409,12 +409,12 @@ Gaussian quadrature approximates an integral over a triangular domain $T$ using 
 
 where:
 
-| Parameter          | Description                                      |
-| ------------------ | ------------------------------------------------ |
-| $`\lvert T\rvert`$ | Area of the triangular element                   |
-| $Q$                | Number of quadrature points                      |
-| $`\mathbf{x}_q`$   | The $q$-th quadrature point                      |
-| $`w_q`$            | Normalized weight of the $q$-th quadrature point |
+| Parameter | Description |
+| --- | --- |
+| $`\lvert T\rvert`$ | Area of the triangular element |
+| $Q$ | Number of quadrature points |
+| $`\mathbf{x}_q`$ | The $q$-th quadrature point |
+| $`w_q`$ | Normalized weight of the $q$-th quadrature point |
 
 The normalized weights satisfy
 
@@ -836,81 +836,525 @@ On the element with $C$ north of $B$, the latitude derivatives are $`(0,-1,1)/h_
 
 The advection matrix is generally nonsymmetric and depends on the wind at the current time. Both orientations have zero row sums, so a spatially constant concentration produces no advection.
 
-## 6. Temporal Discretization
+## 6. SUPG Stabilization
 
-### 6.1 Semi-discrete System
+### 6.1 Limitation of the Galerkin Method
 
-After assembling the element-level mass, advection, and diffusion contributions, the weak formulation can be expressed as a semi-discrete system:
+The Galerkin method in Section 4 uses the same basis for the trial and test functions. It is accurate when diffusion smooths the concentration. When advection dominates, the physical diffusivity $K$ leaves the shortest grid scales under-resolved, and the P1 solution can oscillate, including to negative values.
+
+On an element $T$, the balance of advection and diffusion is the element Péclet number
+
+```math
+\mathrm{Pe}_T
+=
+\frac{\lVert\mathbf{u}\rVert h_T}{2K},
+```
+
+where $`h_T`$ is the characteristic element length defined in Section 6.3. Diffusion dominates when $`\mathrm{Pe}_T\ll 1`$, and advection dominates when $`\mathrm{Pe}_T\gg 1`$. Both regimes occur here, because the learned $K$ and the resolved wind change from cell to cell.
+
+A larger $K$ would damp those oscillations and would also smear gradients across the wind. The stabilization below acts only along the streamline.
+
+### 6.2 Stabilized Weak Formulation
+
+Streamline upwind Petrov–Galerkin (SUPG) stabilization replaces the test function on each element by
+
+```math
+\tilde v
+=
+v+\tau_T\mathbf{u}\cdot\nabla_S v,
+```
+
+where $`\tau_T\ge 0`$ sets the amount of stabilization on that element. The term retained from this modified test function is the streamline diffusion
+
+```math
+\mathcal{S}(C,v)
+=
+\sum_{T}
+\int_T
+\tau_T
+(\mathbf{u}\cdot\nabla_S v)
+(\mathbf{u}\cdot\nabla_S C)
+dA.
+```
+
+The sum runs over the triangles of Section 5.4, and elements based on a pole are omitted in the same way. The time derivative, the physical diffusion, and the source keep the Galerkin test function $v$.
+
+Adding $`\mathcal{S}`$ to the spherical weak form gives
+
+```math
+\int_{\Omega_h} v\frac{\partial C}{\partial t} dA
++
+\int_{\Omega_h} v(\mathbf{u}\cdot\nabla_S C) dA
++
+\int_{\Omega_h} K\nabla_S v\cdot\nabla_S C dA
++
+\mathcal{S}(C,v)
+=
+\int_{\Omega_h} v(L-\lambda C) dA.
+```
+
+The integrand of $`\mathcal{S}`$ is the square of the streamline derivative of $C$. A constant concentration produces $`\mathcal{S}=0`$.
+
+### 6.3 Stabilization Parameter
+
+On each triangle, $`\tau_T`$ is constant. Label the vertices as in Section 5.4: $A$ and $B$ lie on the base latitude $`\phi_b`$, and $C$ lies at $`\phi_C`$. The parameter uses the centroid latitude, the mean of the three vertex winds, and the mean of the three vertex diffusivities,
+
+```math
+\phi_h=\frac{2\phi_b+\phi_C}{3},
+\qquad
+h_T=R\cos\phi_h \Delta\theta,
+```
+
+```math
+\bar{\mathbf{u}}
+=
+\frac{\mathbf{u}_A+\mathbf{u}_B+\mathbf{u}_C}{3},
+\qquad
+\bar K
+=
+\frac{K_A+K_B+K_C}{3}.
+```
+
+The length $`h_T`$ is the zonal arc at the centroid, so it follows the latitude spacing of the grid. With $`\Delta t=10800`$ s,
+
+```math
+\tau_T
+=
+\left[
+\left(\frac{2}{\Delta t}\right)^2
++
+\left(\frac{2\lVert\bar{\mathbf{u}}\rVert}{h_T}\right)^2
++
+\left(\frac{4\bar K}{h_T^2}\right)^2
+\right]^{-1/2}.
+```
+
+The three terms are the inverse time step, the inverse advective transit time, and the inverse diffusive time. If $`\bar{\mathbf{u}}=\mathbf{0}`$ and $`\bar K=0`$, then $`\tau_T=\Delta t/2`$.
+
+| Quantity | Definition on $T$ |
+| --- | --- |
+| $`\phi_h`$ | Centroid latitude $`(2\phi_b+\phi_C)/3`$ |
+| $`h_T`$ | Zonal arc $`R\cos\phi_h \Delta\theta`$ |
+| $`\bar{\mathbf{u}}`$, $`\bar K`$ | Means of the vertex wind and vertex diffusivity |
+| $`\tau_T`$ | Stabilization parameter, in seconds |
+
+### 6.4 Element Stabilization Matrix
+
+The element matrix of $`\mathcal{S}`$ is
+
+```math
+B_{ij}^{(T)}
+=
+\int_T
+\tau_T
+(\mathbf{u}\cdot\nabla_S N_i)
+(\mathbf{u}\cdot\nabla_S N_j)
+dA,
+\qquad i,j\in\{A,B,C\}.
+```
+
+The P1 derivatives are constant on $T$ and are the derivatives in Section 5.6. The wind at an edge midpoint is the average of the two endpoint values. At an edge midpoint $e$,
+
+```math
+q_j^{(e)}
+=
+\frac{u_e}{R\cos\phi_e}
+\partial_\theta N_j
++
+\frac{v_e}{R}
+\partial_\phi N_j.
+```
+
+Because $`\tau_T`$ does not vary inside the element, edge-midpoint quadrature gives
+
+```math
+B_{ij}^{(T)}
+=
+\tau_T
+\frac{R^2\Delta\theta\Delta\phi}{6}
+\sum_{e\in\{AB,BC,CA\}}
+\cos\phi_e
+q_i^{(e)}
+q_j^{(e)}.
+```
+
+The weights and the cosine factors are those of Section 5.3. The matrix is symmetric. For $`\tau_T\ge 0`$ it is positive semidefinite. Its row sums are zero, because $`\partial N_A+\partial N_B+\partial N_C=0`$, so a constant concentration produces no SUPG tendency. Both element orientations use this formula. As in Section 5.6, the latitude derivatives are $`(-1,0,1)/h_\phi`$ when $C$ lies south of $A$, and $`(0,-1,1)/h_\phi`$ when $C$ lies north of $B$.
+
+### 6.5 Assembly and Time Step
+
+The element matrices $A$, $D$, and $B$ are assembled on the mesh of Section 5.4. The lumped mass at a node is the integral of the corresponding basis function, with the same quadrature,
+
+```math
+M_i=\int_{\Omega_h} N_i dA.
+```
+
+The mass matrix $M$ is the diagonal matrix of these nodal values. One forward-Euler step then advances the nodal concentration by
+
+```math
+\mathbf{C}^{n+1}
+=
+\max\left(
+\mathbf{C}^{n}
++
+\Delta t
+\left[
+(L-\lambda C)^{n}
++
+M^{-1}\mathbf{r}^{n}
+\right],
+0
+\right),
+```
+
+```math
+\mathbf{r}^{n}
+=
+-\left(A^{n}+D^{n}+B^{n}\right)\mathbf{C}^{n}.
+```
+
+The source tendency $`(L-\lambda C)^{n}`$ is added at the nodes. Division by $M$ is applied to the assembled residual of advection, physical diffusion, and streamline diffusion. The matrix $D$ is the diffusion matrix of Section 5.5. The matrix $B$ depends on $`\Delta t`$ through $`\tau_T`$. The truncation $`\max(\cdot,0)`$ keeps the forecast concentration nonnegative. The step is explicit, so $`\Delta t`$ still has to resolve the advective and diffusive scales on the grid.
+
+## 8. Learning Objective
+
+The hybrid model learns the diffusivity $`K`$, the source $`L`$, and the removal coefficient $`\lambda`$ inside the governing equation. The network does not output the concentration. The finite-element step of Section 6.5 advances the observed field $`C^n`$ by one interval of $`\Delta t=10800`$ s, and the training loss compares that forecast with the reference field $`C^{n+1}`$.
+
+The minimized objective is an area-weighted Smooth L1 loss plus a penalty on negative parameter scales. The $`L^2`$ norm, the $`H^1`$ seminorm, and the area-weighted regression scores in Section 8.3 are diagnostics. They are not terms in the training loss.
+
+### 8.1 Prediction Loss
+
+Let $`X^n`$ denote the meteorological inputs at the current step, and let $`\theta`$ collect the encoder weights and the per-cell scales $`k_s`$, $`L_s`$, and $`\lambda_s`$. The forecast map is
+
+```math
+\widehat{\mathbf{C}}^{n+1}
+=
+\mathcal{F}_{\theta}(\mathbf{C}^{n},X^n).
+```
+
+The residual at a node is measured in $`\mu`$g m$`^{-3}`$. With threshold $`1`$, Smooth L1 is quadratic for small errors and linear for large ones:
+
+```math
+\ell(e)
+=
+\begin{cases}
+\tfrac12 e^2, & |e|<1,\\[4pt]
+|e|-\tfrac12, & |e|\ge 1.
+\end{cases}
+```
+
+The weight at node $`i`$ is the lumped mass of Section 6.5, normalized so that the weights sum to one:
+
+```math
+w_i
+=
+\frac{M_i}{\sum_{j=1}^{N}M_j}.
+```
+
+A polar node therefore contributes in proportion to its spherical area. The prediction loss is the weighted mean
+
+```math
+\mathcal{L}_{\mathrm{data}}
+=
+\sum_{i=1}^{N}
+w_i\,
+\ell\!\left(\widehat{C}_i^{n+1}-C_i^{n+1}\right).
+```
+
+### 8.2 Scale Penalty
+
+The time step already applies $`\max(\cdot,0)`$ to the forecast, so the concentration passed to the loss is nonnegative. A penalty on negative concentrations would be zero and would not produce a parameter gradient.
+
+The penalty that is minimized acts on the scales. A negative scale reverses the sign of the corresponding network output before the softplus or sigmoid in Section 2.5. With $`N`$ nodes,
+
+```math
+\mathcal{L}_{\mathrm{scale}}
+=
+\frac{1}{3N}
+\sum_{i=1}^{N}
+\left[
+\min(k_{s,i},0)^2
++
+\min(L_{s,i},0)^2
++
+\min(\lambda_{s,i},0)^2
+\right].
+```
+
+The sum is an unweighted mean over the three scale fields. It is zero when every scale is nonnegative.
+
+### 8.3 Total Loss and Reported Scores
+
+The training objective is
+
+```math
+\mathcal{L}(\theta)
+=
+\mathcal{L}_{\mathrm{data}}
++
+\mathcal{L}_{\mathrm{scale}},
+```
+
+and the learned parameters are a minimizer
+
+```math
+\theta^*
+=
+\arg\min_{\theta}
+\mathcal{L}(\theta).
+```
+
+After each update, the same forecast is scored without changing $`\theta`$. The area weights are again $`w_i`$. Writing $`e_i=\widehat{C}_i^{n+1}-C_i^{n+1}`$ and $`\bar C=\sum_i w_i C_i^{n+1}`$,
+
+```math
+\mathrm{RMSE}
+=
+\left(\sum_{i=1}^{N}w_i e_i^2\right)^{1/2},
+\qquad
+\mathrm{MAE}
+=
+\sum_{i=1}^{N}w_i|e_i|,
+```
+
+```math
+\mathrm{NMB}
+=
+100\,
+\frac{\sum_{i=1}^{N}w_i e_i}{\bar C},
+\qquad
+R^2
+=
+1-
+\frac{\sum_{i=1}^{N}w_i e_i^2}
+{\sum_{i=1}^{N}w_i(C_i^{n+1}-\bar C)^2}.
+```
+
+The same nodal error is also measured in the spherical norms of Sections 3 and 5. These two norms are not part of $`\mathcal{L}`$. With $`e=\widehat{C}^{n+1}-C^{n+1}`$,
+
+```math
+\|e\|_{L^2(\Omega)}
+=
+\left(\int_{\Omega}e^2\,dA\right)^{1/2},
+\qquad
+|e|_{H^1(\Omega)}
+=
+\left(\int_{\Omega}\|\nabla_S e\|^2\,dA\right)^{1/2}.
+```
+
+The integrals use the edge-midpoint rule of Section 5.3 on the P1 interpolant of $`e`$. In the seminorm the factors of $`R`$ cancel between $`\|\nabla_S e\|^2`$ and $`dA`$. Triangles whose base lies on a pole are omitted, as they are in the diffusion matrix. One explicit step changes $`\nabla_S C`$ only by $`\Delta t`$ times the gradient of the tendency, so the seminorm of the forecast field itself is dominated by the observed field $`C^n`$. The quantity reported here is the seminorm of the error $`e`$, not of $`\widehat{C}`$.
+
+| Quantity | Definition | In $`\mathcal{L}`$ |
+| --- | --- | --- |
+| $`\mathcal{L}_{\mathrm{data}}`$ | $`\sum_i w_i\,\ell(e_i)`$, Smooth L1, $`\sum_i w_i=1`$ | yes |
+| $`\mathcal{L}_{\mathrm{scale}}`$ | Mean square of the negative parts of $`k_s`$, $`L_s`$, $`\lambda_s`$ | yes |
+| RMSE, MAE | Area-weighted root mean square and mean absolute error of $`e`$ | no |
+| NMB, $`R^2`$ | Area-weighted bias and coefficient of determination | no |
+| $`\|e\|_{L^2}`$ | Spherical $`L^2`$ norm of the forecast error | no |
+| $`\|e\|_{H^1}`$ | Spherical $`H^1`$ seminorm of the forecast error | no |
+
+## 9. Differentiable PDE Solver
+
+### 9.1 Parameterized Numerical Solver
+
+The trainable map supplies the coefficients of Section 2.5 at each node,
+
+```math
+K=K_{\theta}(X),
+\qquad
+L=L_{\theta}(X),
+\qquad
+\lambda=\lambda_{\theta}(X).
+```
+
+All three depend on the meteorological input $`X`$. The concentration enters the tendency only through the product $`\lambda C`$.
+
+The weak form in Section 4 puts $`L-\lambda C`$ on the right-hand side. With the lumped mass, that load is the nodal vector
+
+```math
+\mathbf{F}_{\theta}(\mathbf{C})
+=
+M(L_{\theta}-\lambda_{\theta}\mathbf{C}).
+```
+
+It depends on the unknown concentration, so it is not an external load. The reaction term may equally be moved to the left-hand side. The semi-discrete system, including SUPG, is
 
 ```math
 M\frac{d\mathbf{C}}{dt}
-+A\mathbf{C}
-+D\mathbf{C}
-=M(\mathbf{L}-\boldsymbol{\lambda}\odot\mathbf{C}).
-```
-
-where:
-
-| Notation                 | Description                      |
-| ------------------------ | -------------------------------- |
-| $M$                      | Global lumped mass matrix        |
-| $A$                      | Global advection matrix          |
-| $D$                      | Global diffusion matrix          |
-| $`\mathbf{C}`$           | Nodal PM2.5 concentration vector |
-| $`\mathbf{L}`$           | Nodal source term                |
-| $`\boldsymbol{\lambda}`$ | Nodal removal coefficient        |
-| $`\odot`$                | Element-wise multiplication      |
-
-Since the lumped mass matrix is diagonal, its inverse can be applied directly through element-wise division:
-
-```math
-\frac{d\mathbf{C}}{dt}
++
+\left(A+D_{\theta}+B_{\theta}\right)\mathbf{C}
 =
--M^{-1}(A\mathbf{C}+D\mathbf{C})
-+\mathbf{L}
--\boldsymbol{\lambda}\odot\mathbf{C}.
+\mathbf{F}_{\theta}(\mathbf{C}).
 ```
 
-### 6.2 Explicit Time Integration
+The advection matrix $`A`$ depends on the resolved wind. The diffusion matrix $`D_{\theta}`$ depends on $`K_{\theta}`$. The stabilization matrix $`B_{\theta}`$ depends on $`K_{\theta}`$ through $`\tau_T`$, and also on the wind and on $`\Delta t`$.
 
-Using the first-order forward Euler method, the temporal derivative is approximated as
-
-```math
-\frac{d\mathbf{C}}{dt}
-\approx
-\frac{\mathbf{C}_{t+1}-\mathbf{C}_t}{\Delta t}.
-```
-
-Substituting this approximation into the semi-discrete system gives
+One forward-Euler step, followed by the truncation of Section 6.5, is
 
 ```math
-M\frac{\mathbf{C}_{t+1}-\mathbf{C}_t}{\Delta t}
-+A_t\mathbf{C}_t+D_t\mathbf{C}_t
+\widehat{\mathbf{C}}^{n+1}
 =
-M(\mathbf{L}_t-\boldsymbol{\lambda}_t\odot\mathbf{C}_t).
-```
-
-Rearranging the equation, we obtain the explicit concentration update:
-
-```math
-\mathbf{C}_{t+1}
-=
-\max\left(
-\mathbf{C}_t
--\Delta t M^{-1}(A_t\mathbf{C}_t+D_t\mathbf{C}_t)
-+\Delta t(\mathbf{L}_t-\boldsymbol{\lambda}_t\odot\mathbf{C}_t),
+\max\!\left(
+\mathbf{C}^{n}
++
+\Delta t\,
+M^{-1}
+\left[
+\mathbf{F}_{\theta}(\mathbf{C}^{n})
+-
+\left(A^{n}+D_{\theta}^{n}+B_{\theta}^{n}\right)\mathbf{C}^{n}
+\right],
 0
 \right).
 ```
 
-Negative concentrations are set to zero after the step.
-
-### 6.3 Time Step
-
-The observation interval and the integration step are the same:
+Because $`\mathbf{F}_{\theta}(\mathbf{C}^{n})=M(L-\lambda C)^{n}`$ and $`\mathbf{r}^{n}=-(A^{n}+D_{\theta}^{n}+B_{\theta}^{n})\mathbf{C}^{n}`$, this is the same update as Section 6.5:
 
 ```math
-\Delta t=3\text{ hours}=10800\text{ s}.
+\widehat{\mathbf{C}}^{n+1}
+=
+\max\!\left(
+\mathbf{C}^{n}
++
+\Delta t
+\left[
+(L-\lambda C)^{n}
++
+M^{-1}\mathbf{r}^{n}
+\right],
+0
+\right).
 ```
 
-Each step uses the wind, $K$, $L$, and $`\lambda`$ at time $t$, advances the concentration once, and is compared with the next observation. The step is not subdivided.
+The forecast map $`\mathcal{F}_{\theta}`$ is this step.
+
+### 9.2 Gradient Propagation
+
+Element integration, sparse assembly, division by the lumped mass, the Euler update, and the truncation are tensor operations. The loss depends on $`\theta`$ only through $`K_{\theta}`$, $`L_{\theta}`$, and $`\lambda_{\theta}`$, and then through $`D_{\theta}`$, $`B_{\theta}`$, and $`\mathbf{F}_{\theta}`$. Automatic differentiation applies the chain rule along that path.
+
+Let $`\mathbf{C}^{n+1/2}`$ denote the field before the truncation, so that $`\widehat{C}_i^{n+1}=\max(C_i^{n+1/2},0)`$. At a node where $`C_i^{n+1/2}>0`$, the local derivative of the truncation is $`1`$. Where $`C_i^{n+1/2}<0`$, the forecast is replaced by zero and that node passes no gradient. The derivative is set-valued at zero.
+
+### 9.3 End-to-End Optimization
+
+The scales and the encoder weights are updated by Adam from the gradient of $`\mathcal{L}`$. Before the update, the gradient is scaled so that its global norm is at most $`1`$. The source scale, the removal scale, and the diffusivity scale have separate step sizes. The encoder weights use the step size $`10^{-5}`$.
+
+The solver is inside the computation that produces $`\mathcal{L}`$. Its matrices are rebuilt from the current $`K_{\theta}`$, $`L_{\theta}`$, and $`\lambda_{\theta}`$ at every training step.
+
+## 10. Mathematical Properties and Limitations
+
+The hybrid model keeps the advection–diffusion–reaction equation, the P1 discretization, and the SUPG term. The learned coefficients and the explicit step still limit what can be concluded from a small forecast error.
+
+### 10.1 Numerical Stability
+
+The Galerkin advection term can oscillate where the mesh Péclet number is large. SUPG adds diffusion along streamlines and removes the pure Galerkin tendency of a constant field, as shown by the zero row sums of $`B`$ in Section 6.4. That spatial term does not remove the stability restriction of forward Euler.
+
+The explicit step has to resolve the advective transit time, the diffusive time, and the removal time on the local mesh size. Because $`K`$ and $`\lambda`$ are predicted and can vary in space and time, a coefficient field that is admissible on one step can violate that restriction on another. The training loss uses one step of $`\Delta t=10800`$ s from an observed field. It does not constrain a recursive rollout.
+
+### 10.2 Spatial and Temporal Convergence
+
+For a diffusion-dominated problem with a smooth solution, the standard estimate for continuous piecewise linears gives
+
+```math
+\|C-C_h\|_{L^2(\Omega)}
+=
+O(h^2),
+\qquad
+|C-C_h|_{H^1(\Omega)}
+=
+O(h).
+```
+
+In an advection-dominated regime the analysis is usually done in a streamline-diffusion norm, and the $`L^2`$ rate is then of order $`h^{3/2}`$ rather than $`h^2`$. The present mesh, the edge-midpoint quadrature, and the lumped mass are further restrictions on that estimate.
+
+Forward Euler has local truncation $`O(\Delta t^2)`$ and global error $`O(\Delta t)`$ when it discretizes one fixed semi-discrete operator. Here the stabilization parameter $`\tau_T`$ depends on $`\Delta t`$. For small $`\Delta t`$, Section 6.3 gives $`\tau_T\sim\Delta t/2`$, so the SUPG contribution to a single step is $`O(\Delta t^2)`$. The physical operator can still contribute a first-order global time error. A rate for the assembled scheme has to be measured on a solution that is known exactly.
+
+The forecast error of the hybrid model also includes the missing physics, the error in $`(K,L,\lambda)`$, and the error in the meteorological and PM2.5 fields:
+
+```math
+E_{\mathrm{total}}
+\lesssim
+E_{\mathrm{space}}
++
+E_{\mathrm{time}}
++
+E_{\mathrm{physics}}
++
+E_{\mathrm{ML}}
++
+E_{\mathrm{data}}.
+```
+
+The first two terms are the part carried by the PDE solver. The learned coefficients carry $`E_{\mathrm{ML}}`$. On the problems below, that term, together with the physics missing from the horizontal equation, accounts for essentially the whole forecast error.
+
+A fixed-coefficient test removes the networks and turns SUPG off. It integrates a smooth exact solution on the sphere for 6 h with $`\Delta t=90`$ s and with constant $`K`$, $`L`$, and $`\lambda`$. The relative errors are $`\|C_h-C\|_{L^2}/\|C\|_{L^2}`$ and $`|C_h-C|_{H^1}/|C|_{H^1}`$. At $`0.75^\circ`$ they are $`3.2\times 10^{-6}`$ and $`4.7\times 10^{-4}`$.
+
+The hybrid model is a different experiment: each grid is trained on 2022 and scored on January 2023 against EAC4, with $`\Delta t=10800`$ s and with SUPG on. Its $`L^2`$ and $`H^1`$ columns are the absolute forecast errors of Section 8.3, averaged over the month. They are not relative to the exact-solution test, because the two solutions have different magnitudes.
+
+| Grid | Solver rel. $`L^2`$ | Solver rel. $`H^1`$ | Forecast $`L^2`$ | Forecast $`H^1`$ | RMSE ($\mu$g m$`^{-3}`$) |
+| --- | --- | --- | --- | --- | --- |
+| $`0.75^\circ`$ | $`3.2\times 10^{-6}`$ | $`4.7\times 10^{-4}`$ | $`2.23\times 10^{8}`$ | $`4.53\times 10^{3}`$ | 11.46 |
+| $`1.5^\circ`$ | $`8.8\times 10^{-6}`$ | $`8.9\times 10^{-4}`$ | $`1.97\times 10^{8}`$ | $`2.52\times 10^{3}`$ | 10.74 |
+| $`2.25^\circ`$ | $`2.0\times 10^{-5}`$ | $`1.3\times 10^{-3}`$ | $`1.60\times 10^{8}`$ | $`1.38\times 10^{3}`$ | 8.76 |
+| $`3.0^\circ`$ | $`3.5\times 10^{-5}`$ | $`1.8\times 10^{-3}`$ | $`1.69\times 10^{8}`$ | $`1.30\times 10^{3}`$ | 9.73 |
+
+Refining the mesh from $`3^\circ`$ to $`0.75^\circ`$ reduces the solver error, as the P1 estimate suggests, but the forecast RMSE stays near 10 $\mu$g m$`^{-3}`$. The discretization is therefore a small part of $`E_{\mathrm{total}}`$. The leading part is $`E_{\mathrm{ML}}`$: after $`K`$, $`L`$, and $`\lambda`$ have been fit, the one-step residual remains about 10 $\mu$g m$`^{-3}`$ on every grid in the table. The $`H^1`$ column falls on coarser grids because a coarse forecast has a smaller surface gradient. The concentration RMSE stays at the same magnitude.
+
+### 10.3 Physical Conservation
+
+Let $`Q(t)=\int_{\Omega}C\,dA`$ be the area integral of the concentration. The computational domain is the closed spherical surface of Section 3, so there is no boundary flux. Section 4.1 records the same fact for the weak form. Integrating the governing equation and using
+
+```math
+\int_{\Omega}\mathbf{u}\cdot\nabla_S C\,dA
+=
+-\int_{\Omega}C\nabla_S\cdot\mathbf{u}\,dA
+```
+
+gives
+
+```math
+\frac{dQ}{dt}
+=
+\int_{\Omega}
+\left(
+L-\lambda C+C\nabla_S\cdot\mathbf{u}
+\right)dA.
+```
+
+The wind-divergence integral is produced by the non-conservative advection term $`\mathbf{u}\cdot\nabla_S C`$. The conservative form $`\nabla_S\cdot(\mathbf{u}C)`$ integrates to zero over the closed surface, and then $`dQ/dt`$ reduces to the integral of $`L-\lambda C`$. With the non-conservative form, a divergent wind changes $`Q`$ even where $`L=\lambda=0`$.
+
+The diffusion matrix and the SUPG matrix are symmetric and have zero row sums, so they do not change the discrete integral $`\sum_i M_i C_i`$. The advection matrix has zero row sums but is nonsymmetric, so its contribution to that sum is the discrete counterpart of the wind divergence. The nodal source $`L-\lambda C`$ changes the sum by construction. The truncation $`\max(\cdot,0)`$ changes individual nodes and has no compensating flux.
+
+The variable $`C`$ is a near-surface concentration in $`\mu`$g m$`^{-3}`$. The integral $`Q`$ is not the PM2.5 mass of an atmospheric column. Vertical transport and mixing are represented only through the learned coefficients $`L`$ and $`\lambda`$.
+
+### 10.4 Parameter Identifiability
+
+The training loss constrains the one-step map $`\mathcal{F}_{\theta}`$, not the coefficients separately. Distinct parameters can produce the same forecast,
+
+```math
+\mathcal{F}_{\theta_1}(C,X)
+\approx
+\mathcal{F}_{\theta_2}(C,X),
+\qquad
+\theta_1\neq\theta_2.
+```
+
+Part of this multiplicity is algebraic. The scales and the network outputs enter $`K`$, $`L`$, and $`\lambda`$ only through the products in Section 2.5, so many values of $`\theta`$ represent the same coefficient fields.
+
+The split between $`L`$ and $`\lambda`$ is narrower than an arbitrary tradeoff. Both coefficients depend on the meteorology $`X`$ and not on $`C`$, so at a fixed $`X`$ the tendency $`L-\lambda C`$ is affine in $`C`$: the intercept is $`L`$ and the slope is $`-\lambda`$. One concentration field determines only the combination $`L-\lambda C`$. A second field at the same $`X`$ and a different $`C`$ separates the intercept from the slope. In the training set $`X`$ changes from step to step, so this separation is only partial.
+
+The diffusivity is less directly constrained. The SUPG coefficient $`\tau_T`$ depends on $`K`$, and the streamline diffusion acts in the same residual as $`\nabla_S\cdot(K\nabla_S C)`$. A one-step concentration error can be reduced by changing either contribution.
+
+The learned fields are therefore effective coefficients of this discretization. Agreement with the reference concentration does not identify a unique atmospheric diffusivity, emission, or lifetime. Independent observations and a sensitivity analysis of $`(K,L,\lambda)`$ are required for that identification.
+
+### 10.5 Computational Complexity
+
+Each triangle carries three P1 basis functions, so the local advection, diffusion, and SUPG matrices are $`3\times 3`$. For a fixed network width their construction is $`O(1)`$ work per element. The mesh of Section 5 has $`O(N)`$ elements and $`O(N)`$ nodes, and the lumped mass inverse is diagonal, so one explicit step costs
+
+```math
+O(N)
+```
+
+operations. A rollout of $`T`$ steps, or a pass over $`T`$ training times, costs
+
+```math
+O(TN).
+```
+
+At fixed resolution the cost is linear in the number of steps. The reverse mode that evaluates $`\nabla_{\theta}\mathcal{L}`$ has the same order in $`N`$ and $`T`$, with a larger constant, because it revisits the assembled element operations. Those element operations are independent across triangles and run as tensor kernels on a GPU.
