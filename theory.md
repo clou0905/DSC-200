@@ -1283,18 +1283,20 @@ E_{\mathrm{data}}.
 
 The first two terms are the part carried by the PDE solver. The learned coefficients carry $`E_{\mathrm{ML}}`$. On the problems below, that term, together with the physics missing from the horizontal equation, accounts for essentially the whole forecast error.
 
-A fixed-coefficient test removes the networks and turns SUPG off. It integrates a smooth exact solution on the sphere for 6 h with $`\Delta t=90`$ s and with constant $`K`$, $`L`$, and $`\lambda`$. The relative errors are $`\|C_h-C\|_{L^2}/\|C\|_{L^2}`$ and $`|C_h-C|_{H^1}/|C|_{H^1}`$. At $`0.75^\circ`$ they are $`3.2\times 10^{-6}`$ and $`4.7\times 10^{-4}`$.
+Two numerical tests are reported side by side. Their magnitudes are not comparable: the solver columns are relative errors of a smooth exact solution, and the forecast columns are absolute errors against EAC4.
 
-The hybrid model is a different experiment: each grid is trained on 2022 and scored on January 2023 against EAC4, with $`\Delta t=10800`$ s and with SUPG on. Its $`L^2`$ and $`H^1`$ columns are the absolute forecast errors of Section 8.3, averaged over the month. They are not relative to the exact-solution test, because the two solutions have different magnitudes.
+The solver test removes the networks and turns SUPG off. It integrates a smooth solution on the sphere for 6 h with a time step of 90 s and with constant K, L, and λ. The relative L2 error is the L2 norm of C_h − C divided by the L2 norm of C. The relative H1 error is the H1 seminorm of C_h − C divided by the H1 seminorm of C.
 
-| Grid | Solver rel. $`L^2`$ | Solver rel. $`H^1`$ | Forecast $`L^2`$ | Forecast $`H^1`$ | RMSE ($\mu$g m$`^{-3}`$) |
+The forecast test trains one hybrid model on each grid for 2022 and scores January 2023, with a time step of 10800 s and with SUPG on. Forecast L2 and forecast H1 are the absolute norms of Section 8.3, averaged over the month. RMSE is in μg/m³.
+
+| Grid | Solver relative L2 | Solver relative H1 | Forecast L2 | Forecast H1 | Forecast RMSE (μg/m³) |
 | --- | --- | --- | --- | --- | --- |
-| $`0.75^\circ`$ | $`3.2\times 10^{-6}`$ | $`4.7\times 10^{-4}`$ | $`2.23\times 10^{8}`$ | $`4.53\times 10^{3}`$ | 11.46 |
-| $`1.5^\circ`$ | $`8.8\times 10^{-6}`$ | $`8.9\times 10^{-4}`$ | $`1.97\times 10^{8}`$ | $`2.52\times 10^{3}`$ | 10.74 |
-| $`2.25^\circ`$ | $`2.0\times 10^{-5}`$ | $`1.3\times 10^{-3}`$ | $`1.60\times 10^{8}`$ | $`1.38\times 10^{3}`$ | 8.76 |
-| $`3.0^\circ`$ | $`3.5\times 10^{-5}`$ | $`1.8\times 10^{-3}`$ | $`1.69\times 10^{8}`$ | $`1.30\times 10^{3}`$ | 9.73 |
+| 0.75° | 3.2e-6 | 4.7e-4 | 2.23e8 | 4.53e3 | 11.46 |
+| 1.5° | 8.8e-6 | 8.9e-4 | 1.97e8 | 2.52e3 | 10.74 |
+| 2.25° | 2.0e-5 | 1.3e-3 | 1.60e8 | 1.38e3 | 8.76 |
+| 3.0° | 3.5e-5 | 1.8e-3 | 1.69e8 | 1.30e3 | 9.73 |
 
-Refining the mesh from $`3^\circ`$ to $`0.75^\circ`$ reduces the solver error, as the P1 estimate suggests, but the forecast RMSE stays near 10 $\mu$g m$`^{-3}`$. The discretization is therefore a small part of $`E_{\mathrm{total}}`$. The leading part is $`E_{\mathrm{ML}}`$: after $`K`$, $`L`$, and $`\lambda`$ have been fit, the one-step residual remains about 10 $\mu$g m$`^{-3}`$ on every grid in the table. The $`H^1`$ column falls on coarser grids because a coarse forecast has a smaller surface gradient. The concentration RMSE stays at the same magnitude.
+Refining the mesh from 3° to 0.75° reduces the solver error, as the P1 estimate suggests. The forecast RMSE stays near 10 μg/m³ on every row. The discretization is therefore a small part of E_total. The leading part is E_ML: after K, L, and λ have been fit, the one-step residual remains about 10 μg/m³. The forecast H1 column falls on coarser grids because a coarse forecast has a smaller surface gradient. The concentration RMSE stays at the same magnitude.
 
 ### 10.3 Physical Conservation
 
