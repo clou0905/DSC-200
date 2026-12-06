@@ -22,26 +22,50 @@ import matplotlib.patheffects as pe
 import matplotlib.ticker as mticker
 from matplotlib.colors import LogNorm
 
-from experiment import (
-    CHECKPOINT_DIR,
-    COMPARISON_PT,
-    FIG_COMPARE_PDF,
-    FIG_COMPARE_PNG,
-    FIG_SPATIAL_PDF,
-    FIG_SPATIAL_PNG,
-    FIG_TEST_PDF,
-    FIG_TEST_PNG,
-    FIG_PRED_PDF,
-    FIG_PRED_PNG,
-    FIG_TRAIN_PDF,
-    FIG_TRAIN_PNG,
-    FIGURE_DIR,
-    SPATIAL_MAE_PT,
-    TEST_METRICS_LAST_PT,
-    TEST_PREDICTIONS_LAST,
-    TRAINING_HISTORY_PT,
-    pair_metrics,
-)
+ROOT = Path(__file__).resolve().parent
+CHECKPOINT_DIR = ROOT / "checkpoints"
+FIGURE_DIR = ROOT / "figures"
+SPATIAL_MAE_PT = "spatial_mae.pt"
+TEST_METRICS_LAST_PT = "test_metrics_last.pt"
+TRAINING_HISTORY_PT = "training_history.pt"
+COMPARISON_PT = "comparison.pt"
+TEST_PREDICTIONS_LAST = "test_predictions_last.pt"
+FIG_SPATIAL_PNG = "spatial_mae.png"
+FIG_SPATIAL_PDF = "spatial_mae.pdf"
+FIG_TEST_PNG = "test_metrics.png"
+FIG_TEST_PDF = "test_metrics.pdf"
+FIG_TRAIN_PNG = "training_history.png"
+FIG_TRAIN_PDF = "training_history.pdf"
+FIG_COMPARE_PNG = "comparison.png"
+FIG_COMPARE_PDF = "comparison.pdf"
+FIG_PRED_PNG = "pred_vs_obs_last120.png"
+FIG_PRED_PDF = "pred_vs_obs_last120.pdf"
+
+
+def pair_metrics(measured, estimated):
+    """Scores of estimated against measured, plus the ordinary-least-squares line."""
+    x = np.asarray(measured, dtype=np.float64).ravel()
+    y = np.asarray(estimated, dtype=np.float64).ravel()
+    if x.shape != y.shape:
+        raise ValueError(f"measured length {x.shape[0]} does not match estimated {y.shape[0]}")
+    keep = np.isfinite(x) & np.isfinite(y)
+    x = x[keep]
+    y = y[keep]
+    if x.size < 2:
+        raise ValueError("pair_metrics needs at least two finite pairs")
+    slope, intercept = np.polyfit(x, y, 1)
+    error = y - x
+    mse = float(np.mean(error ** 2))
+    variance = float(np.mean((x - x.mean()) ** 2))
+    mean_measured = float(np.mean(x))
+    return {
+        "slope": float(slope),
+        "intercept": float(intercept),
+        "r2": float(1.0 - mse / variance) if variance > 0.0 else float("nan"),
+        "rmse": float(np.sqrt(mse)),
+        "nrmse": float(np.sqrt(mse) / mean_measured) if mean_measured != 0.0 else float("nan"),
+        "mae": float(np.mean(np.abs(error))),
+    }
 
 try:
     import cartopy.crs as ccrs
@@ -81,7 +105,7 @@ def load_saved(path, required):
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(
-            f"{path} is missing. python train.py and python evaluate.py write it; plotting does not retrain."
+            f"{path} is missing. Place the saved evaluation file in the checkpoint directory; plotting does not retrain."
         )
     data = torch.load(path, map_location="cpu", weights_only=False)
     missing = [key for key in required if key not in data]

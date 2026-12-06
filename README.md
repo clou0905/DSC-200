@@ -11,8 +11,6 @@ This implementation pairs a **weak-form** (integral) spherical **finite-element 
 - **Spherical FEM transport:** Using an integral formulation over triangular elements avoids singular second derivatives and polar cell distortion near $\pm 90^\circ$ latitude. **Row-sum mass lumping** (diagonalizing the mass matrix) and matrix-free tensor assembly eliminate large sparse linear solves.
 - **Neural sub-grid closures:** Rather than replacing the governing partial differential equation (PDE), two **multilayer perceptrons (MLPs)** and per-grid-cell scaling maps predict only physically constrained sub-grid diffusivity and net source/sink rates.
 
-For the physical principles and mathematical derivation, see [Theory](theory.md).
-
 ## Modules
 
 The forecast is the model files below. `test.py` and `visualization.py` are separate scripts: they call the trained model from outside and do not define the PDE, the encoders, or the training update.
@@ -27,14 +25,14 @@ The forecast is the model files below. `test.py` and `visualization.py` are sepa
 | `model.py` | Spherical grid, weak-form advection and diffusion, lumped mass, and `Model.C_predict`, the explicit 3-hour step. |
 | `SUPG.py` | Streamline-upwind Petrov–Galerkin stabilization added to the residual when `SUPG=True`. |
 | `evaluation.py` | Scores a forecast against observations: spherical $L^2$, $H^1$ seminorm, and area-weighted RMSE, MAE, NMB, and $R^2$. |
-| `main.py` | Trains on `(2022, 1)`–`(2024, 12)`, writes `checkpoint.pt` (weights, Adam state, and the month range), then scores the held-out year 2025. |
+| `main.py` | Trains on `(2022, 1)`–`(2024, 12)`, writes `checkpoint.pt` (weights, Adam state, step, training months, and the evaluation range), then scores the held-out year 2025. |
 
 ### Scripts
 
 `test.py` and `visualization.py` sit outside the model. Neither one is imported by `main.py`.
 
-- **`test.py`** runs unit tests (`UT-*`) on synthetic inputs and functional tests (`FT-*`) on `datasets/`. `FT4` and `FT5` load `checkpoint.pt`. Without that file they are skipped.
-- **`visualization.py`** draws the publication figures (training history, test scores, spatial MAE, measured-versus-predicted maps, and the last 120 forecasts). It does not train. It only reads `.pt` files already saved in the checkpoint directory, so those files have to come from a finished training and evaluation pass. If a required file is missing, plotting stops.
+- **`test.py`** runs unit tests (`UT-*`) on synthetic inputs and functional tests (`FT-*`) on the NetCDF files. `FT4` and `FT5` load `checkpoint.pt`. Without that file they are skipped.
+- **`visualization.py`** draws the publication figures from saved `.pt` files. It does not train and does not read `checkpoint.pt`.
 
 ## Prerequisites
 
@@ -46,8 +44,9 @@ The forecast is the model files below. `test.py` and `visualization.py` are sepa
   - `xarray==2026.9.0`
   - `netCDF4==1.7.4`
   - `torch==2.14.1+cu130` (installed via `--extra-index-url https://download.pytorch.org/whl/cu130`; use standard PyPI `torch` on CPU-only or macOS systems).
-- **Hardware:** NVIDIA GPU with CUDA 13.0 for GPU acceleration, or CPU fallback (`Model` automatically selects `cuda` when available, otherwise `cpu`).
-- **Data:** The NetCDF files are not in this repository. Download them yourself (see [Data Sources](#data-sources)) and point `read_datasets.py` at the folder where you saved them.
+  - `matplotlib==3.10.8` and `cartopy==0.26.0`, used only by `visualization.py`.
+- **Hardware:** NVIDIA GPU with CUDA 13.0 for GPU acceleration, or CPU fallback. `main.py` selects `cuda` when available, otherwise `cpu`.
+- **Data:** The NetCDF files are not in this repository. Download them yourself (see [Data Sources](#data-sources)) and place them where `read_datasets.py` already looks.
 
 ## Data Sources
 
@@ -58,14 +57,15 @@ The model consumes two global gridded reanalysis products from ECMWF (European C
 2. **CAMS Global Reanalysis (EAC4):** <https://ads.atmosphere.copernicus.eu/datasets/cams-global-reanalysis-eac4?tab=overview>
    - Provides near-surface $\text{PM}\_{2.5}$ mass concentration (`pm2p5`), used as the initial state $C\_t$ and ground-truth target $C\_{t+1}$.
 
-These files are not shipped with the code. Download them from CDS and ADS, then set the two directories at the top of `read_datasets.py` to the folders on your machine:
+These files are not shipped with the code. Download them from CDS and ADS. `read_datasets.py` reads them from:
 
-```python
-ERA5_DIR = ROOT / "datasets" / "era5_3h_0p75"
-EAC4_DIR = ROOT / "datasets" / "eac4_pm2p5"
+```text
+datasets/era5_3h_0p75/era5_3h_0p75_YYYYMM.nc
+datasets/eac4_pm2p5/pm2p5_YYYYMM.nc
+datasets/eac4_pm2p5/lsm.nc
 ```
 
-`ROOT` is the directory that contains `read_datasets.py`. Change `ERA5_DIR` and `EAC4_DIR` if the files live somewhere else. The loader expects monthly files named `era5_3h_0p75_YYYYMM.nc` and `pm2p5_YYYYMM.nc`, plus `lsm.nc` in the EAC4 directory.
+Those paths are relative to the directory that contains `read_datasets.py`.
 
 ## Setup
 
@@ -82,7 +82,7 @@ pip install -r requirements.txt
 
 ## Usage
 
-Run all commands from the project root. Paths to the NetCDF files come only from `ERA5_DIR` and `EAC4_DIR` in `read_datasets.py`; edit those two lines to match where you downloaded the data.
+Run all commands from the project root.
 
 ### Training
 
@@ -90,9 +90,9 @@ Run all commands from the project root. Paths to the NetCDF files come only from
 python main.py
 ```
 
-Training uses CUDA when available and falls back to CPU. The script prints the active device, step count, chosen learning rates, and a running loss and mass-weighted MAE every 50 steps. Upon completion, it writes `checkpoint.pt` next to `main.py` containing the model `state_dict` and the month range `(2022, 1, 2024, 12)`.
+`main.py` selects CUDA when it is available and otherwise uses the CPU. The script prints the active device, step count, chosen learning rates, and a running loss and mass-weighted scores every 50 steps. Upon completion, it writes `checkpoint.pt` next to `main.py`. The file contains the model `state_dict`, the Adam state, the step count, the training months `(2022, 1, 2024, 12)`, and the evaluation range `(2025, 1, 2025, 12)`.
 
-To train on a different date range, update the `train_datasets(2022, 1, 2024, 12)` call in `main.py`.
+To train or score a different date range, change `TRAIN` and `EVAL` at the top of `main.py`.
 
 ### Dataset Inspection
 
@@ -108,7 +108,7 @@ This loads January 2022 and prints the first rows of the merged ERA5 and $\text{
 python test.py -v
 ```
 
-`test.py` is a script, not part of the model. `FT4` and `FT5` need `checkpoint.pt` from a finished `python main.py` run. The other tests do not.
+`test.py` is a script, not part of the model. The unit tests do not read NetCDF files. The functional tests do. `FT4` and `FT5` also need `checkpoint.pt` from a finished `python main.py` run.
 
 ### Visualization
 
