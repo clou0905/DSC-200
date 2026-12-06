@@ -11,6 +11,8 @@ This implementation pairs a **weak-form** (integral) spherical **finite-element 
 - **Spherical FEM transport:** Using an integral formulation over triangular elements avoids singular second derivatives and polar cell distortion near $\pm 90^\circ$ latitude. **Row-sum mass lumping** (diagonalizing the mass matrix) and matrix-free tensor assembly eliminate large sparse linear solves.
 - **Neural sub-grid closures:** Rather than replacing the governing partial differential equation (PDE), two **multilayer perceptrons (MLPs)** and per-grid-cell scaling maps predict only physically constrained sub-grid diffusivity and net source/sink rates.
 
+For the physical principles and mathematical derivation, see [Theory](theory.md).
+
 ## Modules
 
 The forecast is the model files below. `test.py` and `visualization.py` are separate scripts: they call the trained model from outside and do not define the PDE, the encoders, or the training update.
